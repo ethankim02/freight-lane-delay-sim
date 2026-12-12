@@ -8,16 +8,16 @@ Where do parcels lose time on each origin-destination lane, what does that cost,
 
 | Question | Answer from the data |
 |---|---|
-| Who causes late deliveries? | **90% of late days come from carrier transit** running longer than that lane's normal; seller handoffs after their deadline add 9%; tight promises and slow payment approval are about 1% together. |
-| Which lanes hurt most? | **São Paulo > Rio de Janeiro**: 8,005 shipments, 14.3% late, 188 late days per 100 shipments. Its 90th-percentile transit is 2.9× the median. |
-| What drives transit time? | Holding lane mix fixed: the May 2018 truckers' strike **+41%** (95% CI 37-45%), handing parcels over Thursday-Sunday **+15%**, Black Friday weeks **+10%** beyond the month effect. Distance elasticity 0.35. |
-| Is the trend stable? | No. Mix-adjusted transit was **1.36× the 2017 average in March 2018**, then fell to **0.70× by August 2018**. Any rule fit on 2017 lead times is wrong in 2018. |
-| What does late cost? | Same lane, category, order value and month: **4-7 days late = -2.0 review stars, 8+ days = -2.4** (1-5 scale); 58-70% of those orders get a 1-star review. |
-| Can promise dates be tighter? | A lane-level 93rd-percentile rule keeps Olist's **91.3%** on-time rate with **1.2 fewer promise days** on average (2018 H1 test) and a better worst month (83.1% vs 80.9%). |
-| Does a 95% safety stock hold up? | Set on 2017 lead times and replayed on real Jan-Jun 2018 lead times, **8 of 21 sourcing lanes fell below 93% cycle service** with the textbook normal formula; an empirical quantile on the last 6 months cut that to 5. The fit window mattered more than the formula. |
-| Where should a buyer source from? | At R$150 per unit the cheapest-freight origin is also the cheapest landed cost on every lane tested. At R$1,500 the ranking moves: for a Rio buyer **Minas Gerais overtakes Paraná and São Paulo**, because shorter lead time saves more safety and in-transit stock than the extra freight costs. |
+| Where do late days accrue? | Measured against each lane's median transit, **90% of late days accrue in carrier transit**, 9% in seller handoffs after their deadline, about 1% in tight promises and slow payment approval. Against a stricter carrier benchmark (lane 90th percentile), the carrier share is **66%** and tight promises take 24%, so the split depends on what "normal transit" means. The seller share (9-10%) holds either way. |
+| Which lanes lose the most? | Among lanes with 1,000+ shipments, ranked by late days per 100 shipments: **São Paulo > Rio de Janeiro** leads with 188 (14.3% late; 90th-percentile transit 2.9× the median). Smaller lanes such as SP > PI (237) are worse per shipment but thin. |
+| What drives transit time? | Holding lane, distance, weight and destination fixed, with errors clustered by handoff day: the May 2018 truckers' strike **+41%** (95% CI 26-58%), handoff Thursday-Sunday vs Monday-Wednesday **+15%** (11-20%), Black Friday weeks **+10%** beyond the month effect (1-20%). Distance elasticity 0.35. |
+| Is the trend stable? | No. Mix-adjusted transit was **1.36× the 2017 average in March 2018** and **0.70× by August 2018**. A transit model fit on 2017 still beats the lane-median baseline on 2018 (MAE 4.44 vs 4.54 days), but only just. |
+| What does late cost? | 96% of reviews of orders 4+ days late were written **before the parcel arrived**, because Olist sends its survey around the promise date. Those average 1.7-2.0 stars. Reviews written after a late parcel arrived are **0.6 stars lower** than early ones for the same seller (95% CI 0.5-0.7 for 1-3 days late). The broken promise, more than the delay itself, drives 1-star reviews. |
+| Can promise dates be smarter? | A lane-quantile promise rule with its quantile chosen on Jul-Dec 2017 and scored on Jan-Jun 2018 kept **93.6%** of promises vs Olist's **91.3%**, at 1.1 more days on average, and held its worst month at **87.8% vs 80.9%** for Olist. On the 2018 frontier the same rule matches Olist's on-time rate with about 1.2 fewer days, but that point is only visible in hindsight. |
+| Does a 95% safety stock hold up? | Weekly reorder points set on 2017 lead times and replayed on real Jan-Jun 2018 lead times held **96-97% cycle service** pooled over 21 sourcing lanes. The textbook normal formula misplaces stock: it carries **89% more** safety stock than needed on the short, skewed Rio > Rio lane (60 vs 32 units) and under-protects long Rio-bound lanes (Minas Gerais > Rio 91.8%). The empirical lead-time quantile used **5% less** stock in total and left 2 lanes below 93% vs 4. |
+| Where should a buyer source from? | The origin with the lowest freight was also the lowest landed cost for every buyer state tested, at every unit value from R$20 to R$1,500 (usually in-state). Item value changes the **backup-source ranking**: for a São Paulo buyer, Rio Grande do Sul moves from 6th of 6 at R$150 to 2nd at R$500, because its shorter lead time saves more safety and in-transit stock than its higher freight costs. |
 
-Everything above is regenerated by `make run` into [`results/summary.json`](results/summary.json) and the CSVs in [`results/`](results/).
+Everything above is regenerated by `make run` into [`results/summary.json`](results/summary.json) and the CSVs in [`results/`](results/), and `tests/test_headline_numbers.py` pins the main figures to the data.
 
 ## The data, and why it is not US data
 
@@ -41,48 +41,50 @@ late = (handoff - seller deadline)                    seller
 
 The identity holds to 1.6e-13 days on every row. Late days are allocated to the positive gaps in proportion to their size; payment approval slower than that payment type's median is split out of the seller gap. Proportional allocation is a convention, not a causal claim, and is tested in [`tests/test_decompose.py`](tests/test_decompose.py).
 
-**3. Transit drivers ([`drivers.py`](src/lanedelay/drivers.py)).** OLS on log transit days (HC1 robust errors): log distance, destination region, capital city, log billable weight, handoff weekday, a weekly volume-surge ratio, and Black Friday and strike flags. Trained on 2017 handoffs, tested on 2018. Out of sample it explains more variance than the lane-median baseline (R² 0.46 vs 0.37 on log transit), but its mean absolute error is worse (4.8 vs 4.5 days) because 2018 transit was faster than any 2017 pattern. That gap is why the monthly index matters: month fixed effects on the full sample give a transit index with lane, distance and weight held constant.
+The carrier benchmark matters. Olist promises are padded (the median parcel arrives 12.5 days before its promise date), so against the lane *median* almost any late parcel shows a long carrier gap. Re-running with the lane 90th percentile as "normal" moves a quarter of late days to the promise term: those promises were tighter than a bad-but-normal transit allows. Both splits are in [`results/late_days_by_cause.csv`](results/late_days_by_cause.csv).
+
+**3. Transit drivers ([`drivers.py`](src/lanedelay/drivers.py)).** OLS on log transit days: log distance, destination region, capital city, log billable weight, Thursday-Sunday handoff, a weekly volume-surge ratio (not significant), and Black Friday and strike flags. Standard errors are clustered by handoff day, because parcels handed over on the same day share weather, strikes and hub backlogs; heteroskedasticity-only errors made the intervals about three times too narrow. Trained on 2017 handoffs, tested on 2018: R² 0.46 vs 0.37 for the lane-median baseline on log transit, MAE 4.44 vs 4.54 days. MAE is scored on the median forecast (exp of the log prediction), since a smearing-corrected mean forecast is the wrong target for absolute error. Month fixed effects on the full sample give a transit index with lane, distance and weight held constant.
 
 ![Transit index](figures/transit_index.png)
 
-**4. Promise dates as safety time ([`promise.py`](src/lanedelay/promise.py)).** Promise *k* days where *k* is a quantile of the lane's past purchase-to-delivery days (lane, then region pair, then network fallback). Two rules: static (fit on 2017) and rolling (6-month window ending a month before each test month). Test set: purchases January-June 2018, stopping there so slow orders are not cut off by the end of the data. Each rule is swept across quantiles and compared with Olist's actual promise at the same on-time rate.
+**4. Promise dates as safety time ([`promise.py`](src/lanedelay/promise.py)).** Promise *k* days where *k* is a quantile of the lane's past purchase-to-delivery days (lane, then region pair, then network fallback). Two rules: static (fit on the preceding year) and rolling (6-month window ending a month before each month). The quantile is **chosen on validation** (fit Jan-Jun 2017, score Jul-Dec 2017, pick the q that matches Olist's on-time rate there) and only then scored on the test half-year (purchases Jan-Jun 2018, stopping there so slow orders are not cut off by the end of the data). 604 orders bought in the test window were still in transit when the data ends; counted as broken promises they would lower every rule's on-time rate by about 1.4 points alike.
 
 ![Promise trade-off](figures/promise_tradeoff.png)
 
-The rolling rule loses to the static one here: it trails the Feb-Mar 2018 slowdown, so it promises too little going in and too much coming out.
+The rolling rule loses to the static one: it trails the Feb-Mar 2018 slowdown, so it promises too little going in and far too much coming out (6 extra days on average). The honest conclusion is modest: lane quantiles make promises steadier month to month, but most of the spread in delivery time is *within* a lane, so per-order signals (handoff weekday, seller history, current transit index) are the next lever.
 
-**5. Review impact ([`reviews.py`](src/lanedelay/reviews.py)).** Average score by days early or late, then OLS with lane, category, order value, item count and purchase month fixed. Association only: a bad seller could cause both lateness and a low score.
+**5. Review impact ([`reviews.py`](src/lanedelay/reviews.py)).** Reviews are split by whether they were written before or after delivery, since Olist's survey goes out around the promise date. The adjusted gaps use seller fixed effects (each seller compared with itself) plus lane, category, order value, item count and purchase month, with errors clustered by seller. Still an association: a late parcel may also arrive damaged, which the data does not record.
 
 ![Reviews](figures/reviews_by_lateness.png)
 
-**6. Sourcing trade-off ([`inventory.py`](src/lanedelay/inventory.py), [`tradeoff.py`](src/lanedelay/tradeoff.py)).** For a buyer in one state, every origin state with at least 150 shipments in both 2017 and 2018 H1 is an option. Per option, from real data: a freight curve (freight = a + b·kg, fit on parcels up to 30 kg) and the purchase-to-delivery lead-time distribution. Policy: continuous review (s, Q), Q = 14 days of demand, target 95% cycle service. Three reorder points:
+**6. Sourcing trade-off ([`inventory.py`](src/lanedelay/inventory.py), [`tradeoff.py`](src/lanedelay/tradeoff.py)).** For a buyer in one state, every origin state with at least 150 shipments in both 2017 and 2018 H1 is an option. Per option, from real data: a freight curve (freight = a + b·kg, fit on parcels up to 30 kg) and the purchase-to-delivery lead-time distribution. Policy: continuous review (s, Q) with weekly replenishment (Q = 7 days of demand), target 95% cycle service. Three reorder points, fixed before the replay:
 
-- normal formula: `s = dL + z·sqrt(L·σd² + d²·σL²)` on 2017 lead times;
-- empirical: 95th percentile of simulated lead-time demand, drawing real 2017 lead times;
-- recent empirical: the same on July-December 2017 only.
+- empirical (primary, used for costs): 95th percentile of simulated lead-time demand, drawing real 2017 lead times;
+- normal formula: `s = dL + z·sqrt(L·σd² + d²·σL²)` on the same 2017 lead times;
+- recent: the empirical quantile on July-December 2017 only, as a check on the fit window.
 
-Each is replayed day by day on 2018 H1: an order placed on a given date takes the lead time of a real shipment on that lane bought that day (nearest day if none), with Poisson demand, 30 demand paths per option. Annual cost = freight + holding on cycle stock, safety stock and in-transit stock (holding 25%/yr of unit value).
+Each is replayed day by day on 2018 H1: an order placed on a given date takes the lead time of a real shipment on that lane bought that day (nearest day if none), with Poisson demand, 30 demand paths per option, about 630 simulated order cycles per option after a 30-day warm-up. All paths share one 2018 lead-time history, so lane-level differences under about 2 points are noise. Annual cost = freight + holding on cycle stock, safety stock and in-transit stock (holding 25%/yr of unit value), each measured against the lead-time mean of the policy's own fit window.
 
 ![Safety stock check](figures/safety_stock_check.png)
 
 ![Sourcing cost](figures/sourcing_cost.png)
 
-**Assumed, not measured:** item value (R$150), weight (2 kg), demand (4 units/day), holding rate (25%/yr), order size. The dashboard lets you change all of them; [`results/sourcing_sensitivity.csv`](results/sourcing_sensitivity.csv) reruns the comparison from R$20 to R$1,500.
+**Assumed, not measured:** item value (R$150), weight (2 kg), demand (4 units/day), holding rate (25%/yr), weekly orders. Freight is priced as 30 kg parcels on Olist's consumer rates; a real 56 kg replenishment order would usually move as LTL on a weight-break tariff, so freight levels are a proxy and lane-to-lane differences are the signal. The dashboard lets you change all of them; [`results/sourcing_sensitivity.csv`](results/sourcing_sensitivity.csv) reruns the comparison from R$20 to R$1,500.
 
 ## Limitations
 
 - Olist freight is what the marketplace charged the customer, a proxy for carrier cost, not the carrier invoice.
 - "Carrier" covers everything between handoff and doorstep (line-haul, sorting, last mile); the data has no scans in between.
-- Orders that never arrived are outside the delivered set, which flatters late rates on the worst lanes.
+- Orders that never arrived are outside the delivered set, which flatters late rates on the worst lanes (604 such orders in the promise test window).
 - Consumer parcels stand in for B2B replenishment in the sourcing model. The lead-time logic carries over; the volumes do not.
 - Regression effects are associations with mix held constant, not experiments. The strike effect is the cleanest because the strike was an outside shock with fixed dates.
 
 ## Run it
 
 ```bash
-python -m pip install -r requirements.txt
+make setup   # exact package versions from requirements-lock.txt
 make run     # download (~120 MB, checksum-pinned), build DuckDB, write results/ figures/ app/data/
-make test    # 16 tests: SQL on a hand-made Olist slice, decomposition identity, safety-stock math, replay
+make test    # SQL on a hand-made Olist slice, decomposition identity, safety-stock math, replay, pinned headline numbers
 make app     # Streamlit dashboard (works from committed app/data/ without the download)
 ```
 
