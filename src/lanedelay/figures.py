@@ -56,11 +56,12 @@ def transit_index(res: Path, out: Path) -> None:
     fig, ax = plt.subplots(figsize=(7.5, 3.4))
     ax.axhline(1, color=INK2, linewidth=1, linestyle=(0, (2, 2)))
     ax.plot(d["month"], d["index_vs_2017"], color=BLUE, linewidth=2, marker="o", markersize=4)
-    for m, label in (("2017-11", "Black Friday"), ("2018-03", "Feb-Mar slowdown")):
+    for m, label, dy in (("2017-11", "Black Friday (Nov)", 12), ("2018-03", "Feb-Mar slowdown", 9)):
         if m in set(d["month"]):
             v = d.loc[d["month"] == m, "index_vs_2017"].iloc[0]
-            ax.annotate(label, (m, v), xytext=(0, 10), textcoords="offset points", ha="center",
-                        fontsize=8.5, color=INK)
+            ax.annotate(label, (m, v), xytext=(0, dy), textcoords="offset points", ha="right",
+                        fontsize=8.5, color=INK, arrowprops={"arrowstyle": "-", "color": INK2, "lw": 0.8})
+    ax.set_ylim(top=d["index_vs_2017"].max() * 1.15)
     ax.set_ylabel("Transit time vs avg 2017 month")
     ax.set_title("Mix-adjusted carrier transit index (same lane, distance, weight, weekday)")
     ax.tick_params(axis="x", rotation=60, labelsize=8)
@@ -80,13 +81,13 @@ def promise(res: Path, out: Path) -> None:
     a.scatter([o["mean_promise_d"]], [100 * o["on_time"]], color=INK, s=50, zorder=5, label="Olist's promise")
     a.set_xlabel("Average promise (days)")
     a.set_ylabel("Delivered by promise (%)")
-    a.set_title("Trade-off: promise length vs kept promises")
+    a.set_title("2018 test frontier (hindsight)")
     a.legend(fontsize=8.5, loc="lower right")
     for col, color, name in (("olist_on_time", INK, "Olist"), ("static_on_time", BLUE, "static rule"),
                              ("rolling_on_time", ORANGE, "rolling rule")):
         b.plot(m["month"], 100 * m[col], color=color, marker="o", markersize=4, linewidth=2, label=name)
     b.set_ylabel("Delivered by promise (%)")
-    b.set_title("By month, q chosen on Jul-Dec 2017 validation")
+    b.set_title("By month, q chosen on 2017 validation")
     b.legend(fontsize=8.5, loc="lower left")
     b.grid(axis="x", visible=False)
     fig.tight_layout()
@@ -119,8 +120,10 @@ def reviews(res: Path, out: Path) -> None:
 
 def sourcing(res: Path, out: Path) -> None:
     d = pd.read_csv(res / "sourcing_options.csv")
-    dests = d.groupby("dest").size().sort_values(ascending=False).index[:4]
-    fig, axes = plt.subplots(1, len(dests), figsize=(3 * len(dests), 3.6), sharey=True)
+    dests = d.groupby("dest").size().sort_values(ascending=False).index
+    widths = d.groupby("dest").size().reindex(dests).clip(lower=2).tolist()
+    fig, axes = plt.subplots(1, len(dests), figsize=(2.6 + 0.62 * sum(widths), 3.8), sharey=True,
+                             gridspec_kw={"width_ratios": widths})
     parts = (("freight", BLUE, "Freight"), ("safety_stock", ORANGE, "Safety stock"),
              ("in_transit", AQUA, "In-transit stock"), ("cycle_stock", YELLOW, "Cycle stock"))
     for ax, dest in zip(axes, dests):
@@ -132,12 +135,15 @@ def sourcing(res: Path, out: Path) -> None:
             ax.bar(g["origin"], v, bottom=bottom, color=color, label=name, width=0.65,
                    edgecolor="white", linewidth=1)
             bottom += v
+        ax.scatter(g["origin"], g["cost_per_unit_hindsight"], marker="_", s=260, color=INK, linewidth=2,
+                   zorder=4, label="Total with stock that held 95% in 2018 (hindsight)")
         ax.set_title(f"Buyer in {dest}")
         ax.grid(axis="x", visible=False)
         ax.set_xlabel("Source from")
     axes[0].set_ylabel("Landed logistics cost per unit (R$)")
-    axes[-1].legend(fontsize=8, loc="upper left", bbox_to_anchor=(1, 1))
-    fig.tight_layout()
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, fontsize=8, loc="lower center", ncol=5, bbox_to_anchor=(0.5, -0.02), frameon=False)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
     _save(fig, out, "sourcing_cost.png")
 
 
@@ -150,15 +156,17 @@ def safety_stock_check(res: Path, out: Path) -> None:
     ax.axvline(100 * d["item_csl"].iloc[0], color=INK2, linestyle=(0, (2, 2)), linewidth=1)
     cols = d[["cycle_service_normal", "cycle_service_empirical", "cycle_service_recent"]]
     ax.hlines(y, 100 * cols.min(axis=1), 100 * cols.max(axis=1), color=GRID, linewidth=2)
-    for col, color, name in (("normal", ORANGE, "Normal formula, 2017"), ("empirical", BLUE, "Empirical quantile, 2017"),
-                             ("recent", AQUA, "Empirical, Jul-Dec 2017 only")):
+    for col, color, name in (("normal", ORANGE, "Normal formula, Jan-Nov 2017"), ("empirical", BLUE, "Empirical quantile, Jan-Nov 2017"),
+                             ("recent", AQUA, "Empirical, Jul-Nov 2017 only")):
         ax.scatter(100 * d[f"cycle_service_{col}"], y, color=color, s=36, zorder=3, label=name,
                    edgecolor="white", linewidth=1)
     ax.set_yticks(list(y), d["option"] + "  (" + d["lead_time_mean_d"].round(0).astype(int).astype(str) + " d)")
     ax.set_xlabel("Order cycles with no stockout, replayed on Jan-Jun 2018 lead times (%)")
-    ax.set_title("Did a 95% safety stock set on 2017 data hold in 2018? (weekly orders)")
+    ax.set_title("Did a 95% safety stock set on Jan-Nov 2017 hold in Jan-Jun 2018?")
     ax.legend(fontsize=8.5, loc="upper left", bbox_to_anchor=(0, -0.12), ncol=3)
     ax.grid(axis="y", visible=False)
+    ax.text(0.01, 0.01, "Each lane sees about 26 weekly orders in the replay,\nso one lane's rate can move several points by chance.",
+            transform=ax.transAxes, ha="left", va="bottom", fontsize=7.5, color=INK2)
     _save(fig, out, "safety_stock_check.png")
 
 

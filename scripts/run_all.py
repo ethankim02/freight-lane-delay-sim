@@ -159,14 +159,21 @@ def main() -> None:
                "total_safety_stock_units": float(comp[f"ss_{k}_units"].sum())}
            for k in ("normal", "empirical", "recent")},
         "options": int(len(comp)),
+        "hindsight_cheapest_same_as_planned": bool(all(
+            g.sort_values("cost_per_unit_hindsight").iloc[0]["origin"] == g.iloc[0]["origin"]
+            for _, g in comp.groupby("dest"))),
     }
     sens = []
     for v in (20, 50, 150, 500, 1500):
         for d in dests:
             c = tradeoff.compare(df, d, replace(item, unit_value=v), reps=5)
+            c["rank_hindsight"] = c["cost_per_unit_hindsight"].rank(method="first").astype(int)
             for r in c.itertuples():
                 sens.append({"unit_value": v, "dest": d, "origin": r.origin,
-                             "cost_per_unit": r.cost_per_unit, "rank": r.Index + 1})
+                             "cost_per_unit": r.cost_per_unit, "rank": r.Index + 1,
+                             "cycle_service_empirical": r.cycle_service_empirical,
+                             "cost_per_unit_hindsight": r.cost_per_unit_hindsight,
+                             "rank_hindsight": r.rank_hindsight})
     pd.DataFrame(sens).to_csv(RESULTS / "sourcing_sensitivity.csv", index=False)
 
     # small slice of real shipments so the app can re-run the trade-off live

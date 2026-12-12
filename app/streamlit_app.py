@@ -68,8 +68,8 @@ with tab_time:
     fig.update_traces(line_color="#257de0")
     fig.update_layout(height=380, margin=dict(l=0, r=0, t=10, b=0))
     st.plotly_chart(fig, width="stretch")
-    st.caption("Month effects from a log-transit regression that holds distance, destination region, "
-               "capital city, weight, weekday and volume surge fixed. 1.0 = average 2017 month.")
+    st.caption("Month effects from a log-transit regression with lane fixed effects that also holds "
+               "distance, capital city, weight, weekday and volume surge fixed. 1.0 = average 2017 month.")
     m = load("late_days_by_cause_month")
     m = m[m["shipments"] >= 300]
     fig = px.line(m, x="month", y="late_rate", markers=True, labels={"late_rate": "Late rate", "month": ""})
@@ -111,9 +111,10 @@ with tab_source:
                     f"R$ {best['freight_per_unit']:.2f}.")
         show = res[["origin", "lead_time_mean_d", "lead_time_p95_d", "replay_lead_time_mean_d",
                     "freight_per_unit", "ss_empirical_units", "cycle_service_normal",
-                    "cycle_service_empirical", "cost_per_unit"]].rename(columns={
-            "lead_time_mean_d": "lead time 2017 (d)", "lead_time_p95_d": "p95 2017 (d)",
+                    "cycle_service_empirical", "cost_per_unit", "cost_per_unit_hindsight"]].rename(columns={
+            "lead_time_mean_d": "lead time Jan-Nov 2017 (d)", "lead_time_p95_d": "p95 Jan-Nov 2017 (d)",
             "replay_lead_time_mean_d": "lead time 2018H1 (d)", "freight_per_unit": "freight/unit",
             "ss_empirical_units": "safety stock (units)", "cycle_service_normal": "service: normal formula",
-            "cycle_service_empirical": "service: empirical", "cost_per_unit": "total/unit"})
+            "cycle_service_empirical": "service: empirical", "cost_per_unit": "total/unit",
+            "cost_per_unit_hindsight": "total/unit, stock that held 95% in 2018 (hindsight)"})
         st.dataframe(show.round(2), hide_index=True, width="stretch")
