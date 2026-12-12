@@ -7,6 +7,14 @@ name = "lanedelay"
 version = "0.1.0"
 description = "Lane-level delivery delay causes and a freight vs safety-stock sourcing trade-off, on real Olist shipments"
 requires-python = ">=3.10"
+dependencies = [
+    "duckdb>=1.1", "pandas>=2.2", "numpy>=1.26", "scipy>=1.11", "statsmodels>=0.14",
+    "patsy>=0.5", "pyarrow>=15", "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+app = ["streamlit>=1.40", "plotly>=5.20"]
+dev = ["pytest>=8"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
