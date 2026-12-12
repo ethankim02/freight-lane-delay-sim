@@ -29,7 +29,7 @@ def ss_normal(d_mean: float, d_var: float, l_mean: float, l_var: float, csl: flo
 def reorder_point_empirical(lead_times: np.ndarray, d_mean: float, csl: float,
                             n: int = 40_000, seed: int = 0) -> float:
     rng = np.random.default_rng(seed)
-    lt = rng.choice(np.asarray(lead_times, float), size=n)
+    lt = rng.choice(np.sort(np.asarray(lead_times, float)), size=n)  # sorted: result ignores input order
     ltd = rng.poisson(d_mean * lt)
     return float(np.quantile(ltd, csl))
 
@@ -48,9 +48,10 @@ class LeadTimeReplay:
     """Look up the lead time of a real shipment bought on (or nearest to) a date."""
 
     def __init__(self, dates: pd.Series, lead_times_d: pd.Series, seed: int = 0):
-        order = np.argsort(pd.to_datetime(dates).to_numpy())
-        self.days = pd.to_datetime(dates).to_numpy()[order].astype("datetime64[D]").astype(np.int64)
-        self.lt = np.asarray(lead_times_d, float)[order]
+        days = pd.to_datetime(dates).to_numpy().astype("datetime64[D]").astype(np.int64)
+        lt = np.asarray(lead_times_d, float)
+        order = np.lexsort((lt, days))  # by day, then lead time: same draws whatever the input order
+        self.days, self.lt = days[order], lt[order]
         self.rng = np.random.default_rng(seed)
 
     def __call__(self, day: int) -> float:

@@ -40,6 +40,7 @@ def load(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
         FROM clean_shipments s
         JOIN lane_norms n USING (lane)
         LEFT JOIN approval_norms a ON a.payment_type IS NOT DISTINCT FROM s.payment_type
+        ORDER BY s.order_id
     """).df()
 
 
