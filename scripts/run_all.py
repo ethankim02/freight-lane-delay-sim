@@ -86,6 +86,7 @@ def main() -> None:
     s["transit_model"] = metrics
     idx_model, idx = drivers.transit_index(x)
     idx.to_csv(RESULTS / "transit_index.csv", index=False)
+    s["transit_index"] = dict(zip(idx["month"], idx["index_vs_2017"].round(3)))
     idx.to_parquet(APP_DATA / "transit_index.parquet", index=False)
     eff = pd.concat([
         drivers.effects(idx_model, {"strike": "Truckers' strike (May 2018)",
@@ -124,7 +125,7 @@ def main() -> None:
         FROM raw_orders
         WHERE order_purchase_timestamp >= DATE '2018-01-01' AND order_purchase_timestamp < DATE '2018-07-01'
     """).fetchall()[0]
-    s["promise_test_undelivered_orders"] = {"stuck_in_transit": int(undelivered[0]), "delivered": int(undelivered[1])}
+    s["promise_test_undelivered_orders"] = {"not_delivered": int(undelivered[0]), "delivered": int(undelivered[1])}
 
     # 5. what lateness costs in reviews
     rx = reviews.prepare(df)
@@ -159,6 +160,13 @@ def main() -> None:
                "total_safety_stock_units": float(comp[f"ss_{k}_units"].sum())}
            for k in ("normal", "empirical", "recent")},
         "options": int(len(comp)),
+        "normal_vs_empirical_total_ss": float(comp["ss_normal_units"].sum() / comp["ss_empirical_units"].sum()),
+        "ss_units_by_option": {f"{r.origin}>{r.dest}": {"normal": round(r.ss_normal_units, 2),
+                                                        "empirical": round(r.ss_empirical_units, 2),
+                                                        "hindsight": round(r.ss_hindsight_units, 2),
+                                                        "cycle_service_empirical": round(r.cycle_service_empirical, 4),
+                                                        "cycle_service_normal": round(r.cycle_service_normal, 4)}
+                               for r in comp.itertuples()},
         "hindsight_cheapest_same_as_planned": bool(all(
             g.sort_values("cost_per_unit_hindsight").iloc[0]["origin"] == g.iloc[0]["origin"]
             for _, g in comp.groupby("dest"))),
@@ -166,7 +174,7 @@ def main() -> None:
     sens = []
     for v in (20, 50, 150, 500, 1500):
         for d in dests:
-            c = tradeoff.compare(df, d, replace(item, unit_value=v), reps=5)
+            c = tradeoff.compare(df, d, replace(item, unit_value=v), reps=a.reps)
             c["rank_hindsight"] = c["cost_per_unit_hindsight"].rank(method="first").astype(int)
             for r in c.itertuples():
                 sens.append({"unit_value": v, "dest": d, "origin": r.origin,

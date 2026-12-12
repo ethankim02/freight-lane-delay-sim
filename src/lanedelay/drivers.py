@@ -31,7 +31,6 @@ def features(df: pd.DataFrame) -> pd.DataFrame:
     x = pd.DataFrame(index=df.index)
     x["log_transit"] = np.log(df["transit_d"].clip(lower=0.25))
     x["log_km"] = np.log(df["distance_km"].clip(lower=5))
-    x["customer_region"] = df["customer_region"]
     x["region_lane"] = df["region_lane"]
     n_lane = df["lane"].map(df["lane"].value_counts())
     x["lane_fe"] = np.where(n_lane >= LANE_FE_MIN, df["lane"], "rare:" + df["region_lane"])
