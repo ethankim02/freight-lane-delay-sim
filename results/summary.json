@@ -9,13 +9,13 @@
     "approval": 0.002830444153312833,
     "seller": 0.08981617838658641,
     "carrier": 0.8982253468347337,
-    "promise": 0.009128030625367206
+    "promise": 0.009128030625367205
   },
   "late_day_share_p90_benchmark": {
-    "approval": 0.0032485178121103306,
-    "seller": 0.09753152813118313,
-    "carrier": 0.6564117179425014,
-    "promise": 0.24280823611420493
+    "approval": 0.0032485178121103315,
+    "seller": 0.09753152813118315,
+    "carrier": 0.6564117179425016,
+    "promise": 0.24280823611420496
   },
   "dominant_cause_share": {
     "carrier": 0.8654,
@@ -26,31 +26,31 @@
   "transit_model": {
     "train_n": 42359,
     "test_n": 52183,
-    "train_r2_log": 0.41459327254195066,
-    "test_r2_log": 0.45589047322299325,
-    "test_mae_days_model": 4.439139166015587,
-    "test_mae_days_model_mean_forecast": 4.7754534965108855,
+    "train_r2_log": 0.41761730535975405,
+    "test_r2_log": 0.45760963757583495,
+    "test_mae_days_model": 4.427037185562335,
+    "test_mae_days_model_mean_forecast": 4.745233313737822,
     "test_mae_days_lane_median": 4.536335851825059,
-    "test_r2_log_lane_median": 0.3707609102420296,
+    "test_r2_log_lane_median": 0.3707609102420295,
     "test_median_actual_d": 6.892615740740741,
-    "test_median_pred_d": 7.001511981157016
+    "test_median_pred_d": 7.030634988954492
   },
   "transit_effects_pct": {
-    "strike": 41.2,
-    "black_friday": 10.0,
+    "strike": 37.6,
+    "black_friday": 10.9,
     "handoff_late_week": 15.0,
-    "customer_in_capital": -3.8,
-    "surge": 1.3,
-    "log_kg": 3.5
+    "customer_in_capital": -3.4,
+    "surge": 1.5,
+    "log_kg": 3.3
   },
-  "distance_elasticity": 0.34919129284079986,
+  "distance_elasticity": 0.35859878336813256,
   "promise_on_test_frontier": {
     "static lane quantile": {
       "rule": "static lane quantile",
-      "q_equivalent": 0.9335876198779425,
+      "q_equivalent": 0.9430903693931397,
       "on_time": 0.9125171311100959,
-      "mean_promise_d": 23.856013619832716,
-      "days_shorter_than_olist": 1.2189825732539283,
+      "mean_promise_d": 23.90133623998031,
+      "days_shorter_than_olist": 1.173659953106334,
       "olist_mean_promise_d": 25.074996193086644
     },
     "rolling lane quantile": {
@@ -71,11 +71,11 @@
       "on_time_vs_olist_pts": 0.0
     },
     "static lane quantile": {
-      "q_chosen_on_validation": 0.9539290989660266,
-      "on_time": 0.9358661996852952,
-      "mean_promise_d": 26.181209075681437,
-      "days_shorter_than_olist": -1.106212882594793,
-      "on_time_vs_olist_pts": 2.334906857519925
+      "q_chosen_on_validation": 0.9512345679012345,
+      "on_time": 0.9241916653976956,
+      "mean_promise_d": 24.90612151667428,
+      "days_shorter_than_olist": 0.16887467641236498,
+      "on_time_vs_olist_pts": 1.167453428759968
     },
     "rolling lane quantile": {
       "q_chosen_on_validation": 0.9666050054406964,
@@ -87,7 +87,7 @@
   },
   "promise_worst_month_on_time": {
     "olist": 0.8086931240005815,
-    "static": 0.8778892280854775,
+    "static": 0.8530309638028784,
     "rolling": 0.917723476647077
   },
   "promise_test_undelivered_orders": {
@@ -95,7 +95,7 @@
     "delivered": 40273
   },
   "reviews": {
-    "share_of_4plus_late_reviewed_before_delivery": 0.9636728326275908,
+    "share_of_4plus_late_reviewed_before_delivery": 0.8959215511477602,
     "gap_vs_early_within_seller": {
       "all reviews | early 8+ d": [
         0.16,
@@ -133,14 +133,19 @@
         -0.08
       ],
       "written after delivery | late 1-3 d": [
-        -0.62,
-        -0.7,
-        -0.54
+        -0.4,
+        -0.47,
+        -0.33
       ],
       "written after delivery | late 4-7 d": [
-        -0.63,
-        -0.89,
-        -0.37
+        -0.42,
+        -0.57,
+        -0.28
+      ],
+      "written after delivery | late 8+ d": [
+        -0.65,
+        -1.01,
+        -0.3
       ]
     }
   },
@@ -158,28 +163,28 @@
       "PR",
       "RJ",
       "RS",
-      "SC",
       "SP"
     ],
-    "cheapest_freight_also_cheapest_total": 1.0,
+    "cheapest_freight_also_cheapest_total": 0.8,
     "cycle_service_target": 0.95,
     "nearest_origin_always_cheapest": false,
     "simulated_cycles_per_option": 629,
     "normal": {
-      "pooled_cycle_service": 0.9643072743736795,
-      "options_below_93pct": 4,
-      "total_safety_stock_units": 1139.486251175701
+      "pooled_cycle_service": 0.9409458670447911,
+      "options_below_93pct": 7,
+      "total_safety_stock_units": 950.73159371172
     },
     "empirical": {
-      "pooled_cycle_service": 0.9655146392997284,
-      "options_below_93pct": 2,
-      "total_safety_stock_units": 1080.1884987744268
+      "pooled_cycle_service": 0.9396113103678372,
+      "options_below_93pct": 7,
+      "total_safety_stock_units": 876.6943184921654
     },
     "recent": {
-      "pooled_cycle_service": 0.971777844853607,
-      "options_below_93pct": 1,
-      "total_safety_stock_units": 1136.6116624393858
+      "pooled_cycle_service": 0.9445324881141046,
+      "options_below_93pct": 7,
+      "total_safety_stock_units": 918.0830519354588
     },
-    "options": 21
+    "options": 19,
+    "hindsight_cheapest_same_as_planned": true
   }
 }
