@@ -64,9 +64,13 @@ def main() -> None:
     s["decomposition_max_identity_error_d"] = float(
         (alloc[["seller_gap", "carrier_gap", "promise_gap"]].sum(axis=1) - df["late_vs_promise_d"]).abs().max())
     net = decompose.summarize(df, alloc)
-    net.to_csv(RESULTS / "late_days_by_cause.csv", index=False)
     s["late_day_share"] = {c: float(net[c].iloc[0]) for c in decompose.CAUSES}
     late = alloc[df["is_late"].astype(bool)]
+    alloc90 = decompose.allocate(df, norm="p90_transit_d")
+    net90 = decompose.summarize(df, alloc90)
+    pd.concat([net.assign(benchmark="lane median transit"), net90.assign(benchmark="lane p90 transit")]) \
+        .to_csv(RESULTS / "late_days_by_cause.csv", index=False)
+    s["late_day_share_p90_benchmark"] = {c: float(net90[c].iloc[0]) for c in decompose.CAUSES}
     s["dominant_cause_share"] = late["dominant_cause"].value_counts(normalize=True).round(4).to_dict()
     by_lane = decompose.summarize(df, alloc, by="lane").query("shipments >= 300").reset_index()
     by_lane.sort_values("late_days_per_100", ascending=False).to_csv(
@@ -86,7 +90,7 @@ def main() -> None:
     eff = pd.concat([
         drivers.effects(idx_model, {"strike": "Truckers' strike (May 2018)",
                                     "black_friday": "Black Friday peak (beyond month effect)"}),
-        drivers.effects(model, {"handoff_late_week": "Handed over Thu-Sun",
+        drivers.effects(model, {"handoff_late_week": "Handed over Thu-Sun (vs Mon-Wed)",
                                 "customer_in_capital": "Customer in a state capital",
                                 "surge": "Weekly volume +100% vs trailing 8 weeks",
                                 "log_kg": "Billable weight x2.72"}),
@@ -99,10 +103,13 @@ def main() -> None:
     px = promise.prepare(df)
     front = promise.frontier(px)
     front.to_csv(RESULTS / "promise_frontier.csv", index=False)
-    s["promise_matched"] = {r: promise.matched(front, r)
-                            for r in ("static lane quantile", "rolling lane quantile")}
-    # month by month, with each rule tuned to keep Olist's overall on-time rate
-    qs = {r: s["promise_matched"][r]["q_equivalent"] for r in s["promise_matched"]}
+    s["promise_on_test_frontier"] = {r: promise.matched(front, r) for r in promise.RULES}
+    chosen = promise.choose_and_test(px)
+    chosen.to_csv(RESULTS / "promise_chosen_on_validation.csv", index=False)
+    s["promise_chosen_on_validation"] = chosen.set_index("rule")[
+        ["q_chosen_on_validation", "on_time", "mean_promise_d", "days_shorter_than_olist",
+         "on_time_vs_olist_pts"]].to_dict(orient="index")
+    qs = chosen.set_index("rule")["q_chosen_on_validation"]
     pm = promise.monthly(px, qs["static lane quantile"], qs["rolling lane quantile"]).reset_index()
     pm.to_csv(RESULTS / "promise_monthly.csv", index=False)
     s["promise_worst_month_on_time"] = {
@@ -110,15 +117,28 @@ def main() -> None:
         "static": float(pm["static_on_time"].min()),
         "rolling": float(pm["rolling_on_time"].min()),
     }
+    # orders bought in the test window that never arrived are outside the delivered set
+    undelivered = con.sql("""
+        SELECT count(*) FILTER (WHERE order_status NOT IN ('delivered', 'canceled', 'unavailable')),
+               count(*) FILTER (WHERE order_status = 'delivered')
+        FROM raw_orders
+        WHERE order_purchase_timestamp >= DATE '2018-01-01' AND order_purchase_timestamp < DATE '2018-07-01'
+    """).fetchall()[0]
+    s["promise_test_undelivered_orders"] = {"stuck_in_transit": int(undelivered[0]), "delivered": int(undelivered[1])}
 
     # 5. what lateness costs in reviews
     rx = reviews.prepare(df)
     rb = reviews.by_bucket(rx)
     rb.to_csv(RESULTS / "reviews_by_lateness.csv", index=False)
-    ra = reviews.adjusted(rx)
+    ra = reviews.adjusted(rx).query("n_in_bucket >= 30")
     ra.to_csv(RESULTS / "reviews_adjusted_gap.csv", index=False)
-    s["review_gap_late_4plus"] = {r.bucket: round(float(r.gap), 3)
-                                  for r in ra.query("outcome == 'review_score'").itertuples()}
+    late = rx[rx["late_vs_promise_d"] > 3]
+    s["reviews"] = {
+        "share_of_4plus_late_reviewed_before_delivery": float(1 - late["reviewed_after_delivery"].mean()),
+        "gap_vs_early_within_seller": {
+            f"{r.sample} | {r.bucket}": [round(float(r.gap), 2), round(float(r.ci_low), 2), round(float(r.ci_high), 2)]
+            for r in ra.query("outcome == 'review_score'").itertuples()},
+    }
 
     # 6. sourcing trade-off: freight vs safety stock, replayed on 2018 lead times
     dests = [d for d in sorted(df["customer_state"].unique()) if len(tradeoff.options(df, d)) >= 2]
@@ -131,10 +151,12 @@ def main() -> None:
             g.loc[g["freight_per_unit"].idxmin(), "origin"] == g.loc[g["cost_per_unit"].idxmin(), "origin"]
             for _, g in comp.groupby("dest")])),
         "cycle_service_target": item.csl,
-        "cycle_service_normal_mean": float(comp["cycle_service_normal"].mean()),
-        "cycle_service_empirical_mean": float(comp["cycle_service_empirical"].mean()),
-        "cycle_service_recent_mean": float(comp["cycle_service_recent"].mean()),
-        **{f"options_below_93pct_{k}": int((comp[f"cycle_service_{k}"] < 0.93).sum())
+        "nearest_origin_always_cheapest": bool(all(
+            g.iloc[0]["origin"] == g.iloc[0]["dest"] for _, g in comp.groupby("dest"))),
+        "simulated_cycles_per_option": int(comp["cycles_empirical"].median()),
+        **{k: {"pooled_cycle_service": float(1 - comp[f"stockout_cycles_{k}"].sum() / comp[f"cycles_{k}"].sum()),
+               "options_below_93pct": int((comp[f"cycle_service_{k}"] < 0.93).sum()),
+               "total_safety_stock_units": float(comp[f"ss_{k}_units"].sum())}
            for k in ("normal", "empirical", "recent")},
         "options": int(len(comp)),
     }

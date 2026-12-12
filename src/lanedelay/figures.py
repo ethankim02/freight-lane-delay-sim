@@ -35,17 +35,18 @@ def late_days_by_lane(res: Path, out: Path, top: int = 12) -> None:
     d = d.nlargest(top, "late_days_per_100").iloc[::-1]
     fig, ax = plt.subplots(figsize=(7.5, 4.6))
     left = pd.Series(0.0, index=d.index)
-    for c in ("carrier", "seller", "promise", "approval"):
+    d = d.assign(other=d["promise"] + d["approval"])
+    for c, color, name in (("carrier", BLUE, CAUSE_NAMES["carrier"]), ("seller", ORANGE, CAUSE_NAMES["seller"]),
+                           ("other", AQUA, "Other: tight promise, slow approval")):
         w = d[c] * d["late_days_per_100"]
-        ax.barh(d["lane"], w, left=left, color=CAUSE_COLORS[c], label=CAUSE_NAMES[c],
-                height=0.7, edgecolor="white", linewidth=1)
+        ax.barh(d["lane"], w, left=left, color=color, label=name, height=0.7, edgecolor="white", linewidth=1)
         left += w
     for y, (v, r) in enumerate(zip(d["late_days_per_100"], d["late_rate"])):
         ax.text(v + 2, y, f"{v:.0f}  ({r:.0%} late)", va="center", fontsize=8.5, color=INK)
     ax.set_xlabel("Late days per 100 shipments")
     ax.grid(axis="y", visible=False)
     ax.set_xlim(0, left.max() * 1.25)
-    ax.set_title("Lanes with the most late days, split by cause (lanes with 1,000+ shipments)")
+    ax.set_title("Late days per 100 shipments, lanes with 1,000+ shipments (benchmark: lane median transit)")
     ax.legend(loc="lower right", fontsize=8.5)
     _save(fig, out, "late_days_by_lane.png")
 
@@ -85,7 +86,7 @@ def promise(res: Path, out: Path) -> None:
                              ("rolling_on_time", ORANGE, "rolling rule")):
         b.plot(m["month"], 100 * m[col], color=color, marker="o", markersize=4, linewidth=2, label=name)
     b.set_ylabel("Delivered by promise (%)")
-    b.set_title("By month, each rule tuned to Olist's 91% average")
+    b.set_title("By month, q chosen on Jul-Dec 2017 validation")
     b.legend(fontsize=8.5, loc="lower left")
     b.grid(axis="x", visible=False)
     fig.tight_layout()
@@ -94,15 +95,24 @@ def promise(res: Path, out: Path) -> None:
 
 def reviews(res: Path, out: Path) -> None:
     d = pd.read_csv(res / "reviews_by_lateness.csv")
-    fig, ax = plt.subplots(figsize=(7.5, 3.2))
-    colors = [BLUE if b.startswith(("early", "on")) else ORANGE for b in d["bucket"]]
-    ax.bar(d["bucket"], d["avg_review"], color=colors, width=0.6)
-    for x, (v, n) in enumerate(zip(d["avg_review"], d["shipments"])):
-        ax.text(x, v + 0.08, f"{v:.2f}", ha="center", fontsize=9, color=INK)
-        ax.text(x, 0.12, f"n={n:,}", ha="center", fontsize=7.5, color="white")
+    buckets = list(dict.fromkeys(d["bucket"]))
+    fig, ax = plt.subplots(figsize=(7.5, 3.4))
+    w = 0.38
+    for off, after, color, name in ((-w / 2, True, BLUE, "Review written after delivery"),
+                                    (w / 2, False, ORANGE, "Review written before delivery")):
+        g = d[(d["reviewed_after_delivery"] == after) & (d["shipments"] >= 30)].set_index("bucket")
+        xs = [i + off for i, b in enumerate(buckets) if b in g.index]
+        vals = [g.loc[b, "avg_review"] for b in buckets if b in g.index]
+        ns = [g.loc[b, "shipments"] for b in buckets if b in g.index]
+        ax.bar(xs, vals, width=w, color=color, label=name, edgecolor="white", linewidth=1)
+        for x, v, n in zip(xs, vals, ns):
+            ax.text(x, v + 0.07, f"{v:.1f}", ha="center", fontsize=8.5, color=INK)
+            ax.text(x, 0.1, f"{n:,}", ha="center", fontsize=6.5, color="white", rotation=90, va="bottom")
+    ax.set_xticks(range(len(buckets)), buckets, fontsize=8.5)
     ax.set_ylim(0, 5)
     ax.set_ylabel("Average review (1-5)")
-    ax.set_title("Review score by delivery vs promise date")
+    ax.set_title("Review score by delivery vs promise date (groups under 30 reviews hidden)")
+    ax.legend(fontsize=8.5, loc="upper right")
     ax.grid(axis="x", visible=False)
     _save(fig, out, "reviews_by_lateness.png")
 
@@ -141,12 +151,12 @@ def safety_stock_check(res: Path, out: Path) -> None:
     cols = d[["cycle_service_normal", "cycle_service_empirical", "cycle_service_recent"]]
     ax.hlines(y, 100 * cols.min(axis=1), 100 * cols.max(axis=1), color=GRID, linewidth=2)
     for col, color, name in (("normal", ORANGE, "Normal formula, 2017"), ("empirical", BLUE, "Empirical quantile, 2017"),
-                             ("recent", AQUA, "Empirical quantile, Jul-Dec 2017")):
+                             ("recent", AQUA, "Empirical, Jul-Dec 2017 only")):
         ax.scatter(100 * d[f"cycle_service_{col}"], y, color=color, s=36, zorder=3, label=name,
                    edgecolor="white", linewidth=1)
     ax.set_yticks(list(y), d["option"] + "  (" + d["lead_time_mean_d"].round(0).astype(int).astype(str) + " d)")
     ax.set_xlabel("Order cycles with no stockout, replayed on Jan-Jun 2018 lead times (%)")
-    ax.set_title("Did a 95% safety stock set on 2017 data hold in 2018?")
+    ax.set_title("Did a 95% safety stock set on 2017 data hold in 2018? (weekly orders)")
     ax.legend(fontsize=8.5, loc="upper left", bbox_to_anchor=(0, -0.12), ncol=3)
     ax.grid(axis="y", visible=False)
     _save(fig, out, "safety_stock_check.png")

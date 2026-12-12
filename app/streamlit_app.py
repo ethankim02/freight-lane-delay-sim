@@ -110,10 +110,10 @@ with tab_source:
                     f"R$ {best['cost_per_unit']:.2f} per unit, of which freight is "
                     f"R$ {best['freight_per_unit']:.2f}.")
         show = res[["origin", "lead_time_mean_d", "lead_time_p95_d", "replay_lead_time_mean_d",
-                    "freight_per_unit", "ss_recent_units", "cycle_service_normal",
-                    "cycle_service_recent", "cost_per_unit"]].rename(columns={
+                    "freight_per_unit", "ss_empirical_units", "cycle_service_normal",
+                    "cycle_service_empirical", "cost_per_unit"]].rename(columns={
             "lead_time_mean_d": "lead time 2017 (d)", "lead_time_p95_d": "p95 2017 (d)",
             "replay_lead_time_mean_d": "lead time 2018H1 (d)", "freight_per_unit": "freight/unit",
-            "ss_recent_units": "safety stock (units)", "cycle_service_normal": "service: normal formula",
-            "cycle_service_recent": "service: recent empirical", "cost_per_unit": "total/unit"})
+            "ss_empirical_units": "safety stock (units)", "cycle_service_normal": "service: normal formula",
+            "cycle_service_empirical": "service: empirical", "cost_per_unit": "total/unit"})
         st.dataframe(show.round(2), hide_index=True, width="stretch")
