@@ -33,11 +33,13 @@ def test_summary_counts_and_identity():
 def test_summary_transit_model():
     m = S["transit_model"]
     assert m["test_mae_days_model"] == pytest.approx(4.43, abs=0.005)
+    assert m["test_r2_log_lane_median"] == pytest.approx(0.37, abs=0.005)
     assert m["test_mae_days_lane_median"] == pytest.approx(4.54, abs=0.005)
     assert m["test_r2_log"] == pytest.approx(0.46, abs=0.005)
     e = S["transit_effects_pct"]
     assert e["strike"] == pytest.approx(38, abs=0.5)
     assert e["handoff_late_week"] == pytest.approx(15, abs=0.5)
+    assert e["black_friday"] == pytest.approx(11, abs=0.5)
 
 
 def test_summary_promise():
@@ -49,11 +51,49 @@ def test_summary_promise():
 
 def test_summary_reviews_and_sourcing():
     assert S["reviews"]["share_of_4plus_late_reviewed_before_delivery"] == pytest.approx(0.896, abs=5e-4)
+    gap = S["reviews"]["gap_vs_early_within_seller"]["written after delivery | late 1-3 d"]
+    assert gap == pytest.approx([-0.40, -0.47, -0.33], abs=0.005)
     src = S["sourcing"]
     assert src["options"] == 19
-    assert src["empirical"]["pooled_cycle_service"] == pytest.approx(0.940, abs=5e-4)
-    assert src["normal"]["pooled_cycle_service"] == pytest.approx(0.941, abs=5e-4)
+    assert src["empirical"]["pooled_cycle_service"] == pytest.approx(0.934, abs=5e-4)
+    assert src["normal"]["pooled_cycle_service"] == pytest.approx(0.937, abs=5e-4)
+    assert src["normal_vs_empirical_total_ss"] == pytest.approx(1.10, abs=0.005)
     assert src["hindsight_cheapest_same_as_planned"]
+    rj = src["ss_units_by_option"]["RJ>RJ"]
+    assert (rj["normal"], rj["empirical"]) == pytest.approx((60.2, 33.8), abs=0.05)
+    assert rj["normal"] / rj["empirical"] == pytest.approx(1.78, abs=0.005)
+    rs = src["ss_units_by_option"]["RS>SP"]
+    assert rs["empirical"] == pytest.approx(30, abs=0.5)
+    assert rs["cycle_service_empirical"] == pytest.approx(0.889, abs=5e-4)
+    assert rs["hindsight"] == pytest.approx(38, abs=0.5)
+    for lane, lo, hi in (("MG>RJ", 0.86, 0.87), ("PR>RJ", 0.89, 0.90), ("SP>RJ", 0.92, 0.93)):
+        assert lo <= src["ss_units_by_option"][lane]["cycle_service_normal"] <= hi
+
+
+def test_sourcing_rows_quoted_in_readme():
+    import pandas as pd
+    c = pd.read_csv(ROOT / "results" / "sourcing_options.csv").set_index(["dest", "origin"])
+    assert c.loc[("RS", "PR"), "freight_per_unit"] == pytest.approx(5.11, abs=0.005)
+    assert c.loc[("RS", "SP"), "freight_per_unit"] == pytest.approx(5.02, abs=0.005)
+    assert c.loc[("RS", "SP"), "replay_lead_time_mean_d"] - c.loc[("RS", "PR"), "replay_lead_time_mean_d"] \
+        == pytest.approx(2.7, abs=0.05)
+    assert c.loc[("RS", "PR"), "cycle_service_empirical"] == pytest.approx(0.848, abs=5e-4)
+    sens = pd.read_csv(ROOT / "results" / "sourcing_sensitivity.csv")
+    rs = sens[(sens["dest"] == "SP") & (sens["origin"] == "RS")].set_index("unit_value")
+    assert rs["rank"].to_dict() == {20: 6, 50: 6, 150: 6, 500: 3, 1500: 2}
+    assert rs["rank_hindsight"].to_dict() == {20: 6, 50: 6, 150: 6, 500: 5, 1500: 3}
+    pr = sens[(sens["dest"] == "RS") & (sens["origin"] == "PR")].set_index("unit_value")
+    assert pr["rank_hindsight"].to_dict() == {20: 2, 50: 1, 150: 1, 500: 1, 1500: 1}
+
+
+def test_summary_index_and_worst_months():
+    ix = S["transit_index"]
+    assert (ix["2018-02"], ix["2018-03"], ix["2018-08"]) == pytest.approx((1.32, 1.37, 0.71), abs=0.006)
+    assert max(v for m, v in ix.items() if m.startswith("2017")) < ix["2018-02"]
+    w = S["promise_worst_month_on_time"]
+    assert (w["static"], w["olist"]) == pytest.approx((0.853, 0.809), abs=5e-4)
+    assert S["promise_test_undelivered_orders"]["not_delivered"] == 604
+    assert S["distance_elasticity"] == pytest.approx(0.36, abs=0.005)
 
 
 # --- recomputed from the full data ----------------------------------------------
