@@ -1,0 +1,12 @@
+[project]
+name = "lanedelay"
+version = "0.1.0"
+description = "Lane-level delivery delay causes and a freight vs safety-stock sourcing trade-off, on real Olist shipments"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
