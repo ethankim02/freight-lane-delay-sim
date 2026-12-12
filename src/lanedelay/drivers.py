@@ -17,12 +17,14 @@ STRIKE = (pd.Timestamp("2018-05-21"), pd.Timestamp("2018-06-01"))
 BLACK_FRIDAY = (pd.Timestamp("2017-11-24"), pd.Timestamp("2017-12-08"))
 SPLIT = pd.Timestamp("2018-01-01")
 
-FORMULA = ("log_transit ~ log_km + C(customer_region, Treatment('SE')) + customer_in_capital"
-           " + log_kg + handoff_late_week + surge + black_friday")
-# all data, with the strike and a dummy per handoff month: the month dummies give
-# a "mix-adjusted transit index" (how fast the network was that month for the
-# same distance, region, parcel size and weekday)
-INDEX_FORMULA = FORMULA + " + strike + C(handoff_month)"
+_SHARED = "log_km + customer_in_capital + log_kg + handoff_late_week + surge + black_friday"
+# forecasting model: origin region x destination region cells (25), plus distance
+FORMULA = "log_transit ~ C(region_lane, Treatment('SE>SE')) + " + _SHARED
+# all data, with lane fixed effects, the strike and a dummy per handoff month: the
+# month dummies give a "mix-adjusted transit index" (how fast the network was that
+# month on the same lane, for the same distance, parcel size and weekday)
+INDEX_FORMULA = "log_transit ~ C(lane_fe) + " + _SHARED + " + strike + C(handoff_month)"
+LANE_FE_MIN = 100  # lanes with fewer shipments share their region-to-region cell
 
 
 def features(df: pd.DataFrame) -> pd.DataFrame:
@@ -30,10 +32,13 @@ def features(df: pd.DataFrame) -> pd.DataFrame:
     x["log_transit"] = np.log(df["transit_d"].clip(lower=0.25))
     x["log_km"] = np.log(df["distance_km"].clip(lower=5))
     x["customer_region"] = df["customer_region"]
+    x["region_lane"] = df["region_lane"]
+    n_lane = df["lane"].map(df["lane"].value_counts())
+    x["lane_fe"] = np.where(n_lane >= LANE_FE_MIN, df["lane"], "rare:" + df["region_lane"])
     x["customer_in_capital"] = df["customer_in_capital"].astype(int)
     x["log_kg"] = np.log1p(df["billable_kg"].fillna(df["billable_kg"].median()))
     handoff = pd.to_datetime(df["handoff_ts"])
-    dow = handoff.dt.dayofweek
+    dow = handoff.dt.day_of_week
     x["handoff_late_week"] = (dow >= 3).astype(int)  # Thu-Sun vs Mon-Wed: the parcel sits over a weekend
     # network volume this week relative to the previous 8 weeks
     week = handoff.dt.to_period("W").dt.start_time
@@ -65,7 +70,6 @@ def fit(x: pd.DataFrame):
     test = x[x["handoff_ts"] >= SPLIT]
     model = smf.ols(FORMULA, data=train).fit(**_cluster_by_day(train))
     pred_median = np.exp(model.predict(test))       # exp of a log-scale mean = a median
-    pred = pred_median
     lane_med_train = train.groupby("lane")["transit_d"].median()
     naive = test["lane"].map(lane_med_train).fillna(train["transit_d"].median())
     smear = np.mean(np.exp(model.resid))  # Duan smearing for the log back-transform
@@ -76,7 +80,7 @@ def fit(x: pd.DataFrame):
                              / np.sum((test["log_transit"] - test["log_transit"].mean()) ** 2)),
         # MAE is minimised by the median, so score the median forecast (no smearing)
         "test_mae_days_model": float(np.mean(np.abs(test["transit_d"] - pred_median))),
-        "test_mae_days_model_mean_forecast": float(np.mean(np.abs(test["transit_d"] - pred * smear))),
+        "test_mae_days_model_mean_forecast": float(np.mean(np.abs(test["transit_d"] - pred_median * smear))),
         "test_mae_days_lane_median": float(np.mean(np.abs(test["transit_d"] - naive))),
     }
     base_log = np.log(naive.clip(lower=0.25))
@@ -85,7 +89,7 @@ def fit(x: pd.DataFrame):
         / np.sum((test["log_transit"] - test["log_transit"].mean()) ** 2))
     metrics["test_median_actual_d"] = float(test["transit_d"].median())
     metrics["test_median_pred_d"] = float(pred_median.median())
-    return model, metrics, test.assign(pred_d=pred * smear)
+    return model, metrics, test.assign(pred_median_d=pred_median, pred_mean_d=pred_median * smear)
 
 
 def transit_index(x: pd.DataFrame, min_shipments: int = 300):
