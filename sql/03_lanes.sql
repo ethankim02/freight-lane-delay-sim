@@ -3,19 +3,22 @@
 CREATE OR REPLACE VIEW clean_shipments AS
 SELECT * FROM shipments WHERE dq_issue IS NULL;
 
--- Typical carrier transit per lane: the "plan" that delays are measured against.
--- Small lanes borrow the region-to-region median.
+-- Carrier transit per lane that delays are measured against: the median (the
+-- headline benchmark) and the 90th percentile (a sensitivity check that only
+-- blames the carrier for transit worse than 9 in 10 parcels on that lane).
+-- Small lanes borrow the region-to-region value.
 CREATE OR REPLACE TABLE lane_norms AS
 WITH lane AS (
     SELECT lane, any_value(region_lane) AS region_lane, count(*) AS n,
-           median(transit_d) AS lane_median_transit_d
+           median(transit_d) AS lane_p50, quantile_cont(transit_d, 0.9) AS lane_p90
     FROM clean_shipments GROUP BY lane
 ), reg AS (
-    SELECT region_lane, median(transit_d) AS region_median_transit_d
+    SELECT region_lane, median(transit_d) AS reg_p50, quantile_cont(transit_d, 0.9) AS reg_p90
     FROM clean_shipments GROUP BY region_lane
 )
 SELECT lane.lane, lane.region_lane, lane.n,
-       CASE WHEN lane.n >= 30 THEN lane_median_transit_d ELSE region_median_transit_d END AS median_transit_d
+       CASE WHEN lane.n >= 30 THEN lane_p50 ELSE reg_p50 END AS median_transit_d,
+       CASE WHEN lane.n >= 30 THEN lane_p90 ELSE reg_p90 END AS p90_transit_d
 FROM lane JOIN reg USING (region_lane);
 
 CREATE OR REPLACE TABLE approval_norms AS

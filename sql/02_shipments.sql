@@ -25,7 +25,10 @@ SELECT order_id, arg_max(payment_type, payment_value) AS payment_type
 FROM raw_payments GROUP BY order_id;
 
 CREATE OR REPLACE TABLE reviews_main AS
-SELECT order_id, arg_max(review_score, review_answer_timestamp) AS review_score
+SELECT order_id,
+       arg_max(review_score, review_answer_timestamp)         AS review_score,
+       -- Olist emails the survey around the promised date, so many reviews predate delivery
+       arg_max(review_creation_date, review_answer_timestamp) AS review_created_ts
 FROM raw_reviews GROUP BY order_id;
 
 CREATE OR REPLACE TABLE shipments AS
@@ -41,7 +44,7 @@ WITH base AS (
            CAST(o.order_estimated_delivery_date AS DATE) AS promised_date,
            ol.items, ol.goods_value, ol.freight_value, ol.weight_kg, ol.volumetric_kg,
            greatest(ol.weight_kg, ol.volumetric_kg) AS billable_kg, ol.weight_missing, ol.category,
-           pm.payment_type, rv.review_score,
+           pm.payment_type, rv.review_score, rv.review_created_ts,
            zs.lat AS seller_lat, zs.lng AS seller_lng, zc.lat AS customer_lat, zc.lng AS customer_lng,
            ss.region AS seller_region, cs.region AS customer_region,
            c.customer_city = cs.capital AS customer_in_capital

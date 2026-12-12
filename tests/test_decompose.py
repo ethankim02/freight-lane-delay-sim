@@ -51,3 +51,18 @@ def test_summary_shares_sum_to_one():
     df = frame()
     s = decompose.summarize(df, decompose.allocate(df))
     assert s[decompose.CAUSES].sum(axis=1).iloc[0] == pytest.approx(1)
+
+
+def test_identity_holds_for_any_transit_benchmark():
+    df = frame()
+    df["p90_transit_d"] = 14.0
+    for norm in ("median_transit_d", "p90_transit_d"):
+        a = decompose.allocate(df, norm)
+        assert np.allclose(a[["seller_gap", "carrier_gap", "promise_gap"]].sum(axis=1), df["late_vs_promise_d"])
+        cols = [f"late_{c}_d" for c in decompose.CAUSES]
+        assert np.allclose(a[cols].sum(axis=1), df["late_vs_promise_d"].clip(lower=0))
+    # a higher benchmark moves blame from the carrier to the promise
+    s50 = decompose.summarize(df, decompose.allocate(df, "median_transit_d"))
+    s90 = decompose.summarize(df, decompose.allocate(df, "p90_transit_d"))
+    assert s90["carrier"].iloc[0] < s50["carrier"].iloc[0]
+    assert s90["promise"].iloc[0] > s50["promise"].iloc[0]

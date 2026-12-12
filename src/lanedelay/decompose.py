@@ -34,7 +34,7 @@ CAUSE_LABELS = {
 
 def load(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     return con.sql("""
-        SELECT s.*, n.median_transit_d, a.median_approval_d,
+        SELECT s.*, n.median_transit_d, n.p90_transit_d, a.median_approval_d,
                (epoch(s.shipping_limit_ts) - epoch(s.promised_date + INTERVAL 1 DAY)) / 86400.0
                    AS limit_vs_promise_end_d
         FROM clean_shipments s
@@ -43,19 +43,19 @@ def load(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     """).df()
 
 
-def gaps(df: pd.DataFrame) -> pd.DataFrame:
-    """Signed gaps in days; their sum equals late_vs_promise_d exactly."""
+def gaps(df: pd.DataFrame, norm: str = "median_transit_d") -> pd.DataFrame:
+    """Signed gaps in days; their sum equals late_vs_promise_d exactly, whatever the transit norm."""
     out = pd.DataFrame(index=df.index)
     out["seller_gap"] = df["handoff_vs_sla_d"]
-    out["carrier_gap"] = df["transit_d"] - df["median_transit_d"]
-    out["promise_gap"] = df["limit_vs_promise_end_d"] + df["median_transit_d"]
+    out["carrier_gap"] = df["transit_d"] - df[norm]
+    out["promise_gap"] = df["limit_vs_promise_end_d"] + df[norm]
     out["approval_excess"] = (df["approval_d"] - df["median_approval_d"].fillna(0)).clip(lower=0)
     return out
 
 
-def allocate(df: pd.DataFrame) -> pd.DataFrame:
+def allocate(df: pd.DataFrame, norm: str = "median_transit_d") -> pd.DataFrame:
     """Late days per cause for every shipment (zeros for on-time shipments)."""
-    g = gaps(df)
+    g = gaps(df, norm)
     seller_pos = g["seller_gap"].clip(lower=0)
     pos = pd.DataFrame({
         "approval": np.minimum(g["approval_excess"], seller_pos),
