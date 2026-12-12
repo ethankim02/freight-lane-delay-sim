@@ -2,16 +2,22 @@
 
 For a destination state, every origin state with enough history is an option.
 Each option has a real freight curve (Olist freight charges vs. billable kg on
-that lane) and a real lead-time distribution (purchase -> delivery). The
-cheaper-freight origin is not always the cheaper option: a long, erratic lane
-needs more safety stock and more inventory in transit.
+that lane) and a real lead-time distribution (purchase -> delivery). A long,
+erratic lane needs more safety stock and more inventory in transit, so the
+cheapest-freight origin is not automatically the cheapest landed cost.
 
-Three reorder points are compared, all set for the same 95% cycle service:
-- normal:     textbook formula on 2017 lead-time mean and variance;
-- empirical:  simulated lead-time-demand quantile on all 2017 lead times;
-- recent:     the same, on the last 6 months before the replay (Jul-Dec 2017).
-Each is then replayed on real lead times from 2018-01-01 to 2018-06-30.
-Costs use the `recent` policy, the one that held its target best.
+Reorder points, all aimed at the same 95% cycle service, decided before
+looking at the 2018 replay:
+- empirical (primary, used for costs): simulated lead-time-demand quantile on
+  all 2017 lead times;
+- normal: the textbook formula on the same 2017 mean and variance;
+- recent: the empirical quantile on Jul-Dec 2017 only (a sensitivity check on
+  the fit window; it includes the Black Friday peak).
+Each is replayed on real lead times from 2018-01-01 to 2018-06-30.
+
+Freight is priced as parcels of up to 30 kg on Olist's consumer rates. A real
+replenishment order of 50+ kg would usually move as LTL on a weight-break
+tariff, so freight levels are a proxy; lane-to-lane differences are the signal.
 Item value, demand, holding rate and order size are inputs, not data.
 """
 from __future__ import annotations
@@ -35,7 +41,7 @@ class Item:
     unit_value: float = 150.0        # R$
     daily_demand: float = 4.0        # Poisson mean, units/day
     holding_rate: float = 0.25       # per year, cost of capital + storage + obsolescence
-    order_cover_days: int = 14       # Q = this many days of demand
+    order_cover_days: int = 7        # Q = this many days of demand (weekly replenishment)
     csl: float = 0.95                # target chance of no stockout per order cycle
 
 
@@ -74,10 +80,12 @@ def evaluate(df: pd.DataFrame, origin: str, dest: str, item: Item = Item(),
     d = item.daily_demand
     Q = int(round(d * item.order_cover_days))
     l_mean, l_var = float(L.mean()), float(L.var(ddof=1))
+    L_rec = recent["order_to_delivery_d"].to_numpy()
+    means = {"normal": l_mean, "empirical": l_mean, "recent": float(L_rec.mean())}
 
     s_norm = d * l_mean + ss_normal(d, d, l_mean, l_var, item.csl)  # Poisson: var = mean
     s_emp = reorder_point_empirical(L, d, item.csl, seed=seed)
-    s_rec = reorder_point_empirical(recent["order_to_delivery_d"].to_numpy(), d, item.csl, seed=seed)
+    s_rec = reorder_point_empirical(L_rec, d, item.csl, seed=seed)
     a, b = freight_curve(fit)
     freight_per_order = freight_for(Q * item.unit_kg, a, b)
 
@@ -94,16 +102,16 @@ def evaluate(df: pd.DataFrame, origin: str, dest: str, item: Item = Item(),
     annual_units = 365 * d
     h = item.holding_rate * item.unit_value
 
-    def cost(s: float) -> dict:
-        ss = max(s - d * l_mean, 0.0)
+    def cost(policy: str) -> dict:
+        ss = max(policies[policy] - d * means[policy], 0.0)  # mean from the policy's own fit window
         return {
             "freight": annual_units / Q * freight_per_order,
             "cycle_stock": h * Q / 2,
             "safety_stock": h * ss,
-            "in_transit": h * d * l_mean,  # paid at purchase, so stock on the road is yours
+            "in_transit": h * d * means[policy],  # paid at purchase, so stock on the road is yours
         }
 
-    c = cost(s_rec)
+    c = cost("empirical")
     total = sum(c.values())
     return {
         "origin": origin, "dest": dest, "fit_n": len(fit), "replay_n": len(rep),
@@ -113,7 +121,9 @@ def evaluate(df: pd.DataFrame, origin: str, dest: str, item: Item = Item(),
         "freight_a": a, "freight_b_per_kg": b, "freight_per_order": freight_per_order, "Q": Q,
         "recent_n": len(recent),
         **{f"s_{k}": v for k, v in policies.items()},
-        **{f"ss_{k}_units": v - d * l_mean for k, v in policies.items()},
+        **{f"ss_{k}_units": v - d * means[k] for k, v in policies.items()},
+        **{f"cycles_{k}": int(sum(x.cycles for x in v)) for k, v in res.items()},
+        **{f"stockout_cycles_{k}": int(sum(x.stockout_cycles for x in v)) for k, v in res.items()},
         **{f"cycle_service_{k}": float(np.mean([x.cycle_service for x in v])) for k, v in res.items()},
         **{f"fill_rate_{k}": float(np.mean([x.fill_rate for x in v])) for k, v in res.items()},
         **{f"avg_on_hand_{k}": float(np.mean([x.avg_on_hand for x in v])) for k, v in res.items()},

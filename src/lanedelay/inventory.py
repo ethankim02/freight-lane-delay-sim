@@ -40,6 +40,8 @@ class ReplayResult:
     cycle_service: float
     avg_on_hand: float
     orders: int
+    cycles: int = 0          # replenishment arrivals counted after warm-up
+    stockout_cycles: int = 0
 
 
 class LeadTimeReplay:
@@ -61,8 +63,17 @@ class LeadTimeReplay:
         return float(self.lt[j])
 
 
-def simulate_sq(s: float, Q: int, demand: np.ndarray, start_day: int, lead_time, warmup: int = 60) -> ReplayResult:
-    """Daily (s, Q) simulation with backorders. lead_time(day) -> days."""
+def simulate_sq(s: float, Q: int, demand: np.ndarray, start_day: int, lead_time, warmup: int = 30) -> ReplayResult:
+    """Daily (s, Q) simulation with backorders. lead_time(day) -> days.
+
+    Timing within day t: receipts due on t arrive first, then the day's demand
+    is served (unmet demand is backordered), then the inventory position is
+    checked and orders are placed. An order placed on day t with lead time L
+    days arrives at the start of day t + ceil(L), so a 2.3-day lead time costs
+    3 days of cover, the same discreteness a daily-review planner faces.
+    A cycle is the stretch between two arrivals; it counts as a stockout cycle
+    if any demand went unmet in it.
+    """
     n = len(demand)
     on_hand = s + Q  # start with a full order on the shelf
     backlog = 0.0
@@ -103,4 +114,5 @@ def simulate_sq(s: float, Q: int, demand: np.ndarray, start_day: int, lead_time,
     days = max(n - warmup, 1)
     return ReplayResult(fill_rate=served / asked if asked else 1.0,
                         cycle_service=cycles_ok / cycles if cycles else 1.0,
-                        avg_on_hand=on_hand_sum / days, orders=orders)
+                        avg_on_hand=on_hand_sum / days, orders=orders,
+                        cycles=cycles, stockout_cycles=cycles - cycles_ok)
