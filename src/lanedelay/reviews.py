@@ -1,18 +1,29 @@
 """What a late delivery costs in customer reviews.
 
-Raw averages by how late the parcel was, then a regression that holds lane,
-product category, order value and purchase month fixed, so the late penalty
-is not just "remote lanes and bulky categories get worse reviews anyway".
-This is still an association: we cannot rule out that some other trait of a
-late order (a bad seller, say) also drives the low score.
+Olist emails its satisfaction survey around the promised date, not after
+delivery. So most reviews of late orders were written while the parcel was
+still missing: they measure "not received by the promise date", not "arrived
+late". The analysis keeps the two apart:
+
+- `reviewed_after_delivery`: review created on or after the delivery date;
+  these customers had the parcel in hand when they scored it.
+- before-delivery reviews of late orders are the cost of a broken promise
+  while the customer is still waiting.
+
+The adjusted gaps come from a regression with seller fixed effects (each
+seller compared with itself), plus lane, category, order value, item count and
+purchase month, with errors clustered by seller. Still an association: a late
+parcel may also be damaged or incomplete, which the data does not record.
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import statsmodels.formula.api as smf
+import statsmodels.api as sm
+from patsy import dmatrices
 
 BUCKETS = ["early 8+ d", "early 1-7 d", "on promise day", "late 1-3 d", "late 4-7 d", "late 8+ d"]
+REF = "early 1-7 d"
 
 
 def bucket(late_d: pd.Series) -> pd.Series:
@@ -22,9 +33,11 @@ def bucket(late_d: pd.Series) -> pd.Series:
 
 
 def prepare(df: pd.DataFrame) -> pd.DataFrame:
-    x = df[df["review_score"].notna()].copy()
+    x = df[df["review_score"].notna() & df["review_created_ts"].notna()].copy()
     x["bucket"] = bucket(x["late_vs_promise_d"])
     x["one_star"] = (x["review_score"] == 1).astype(float)
+    x["reviewed_after_delivery"] = (pd.to_datetime(x["review_created_ts"]).dt.normalize()
+                                    >= pd.to_datetime(x["delivered_ts"]).dt.normalize())
     x["log_value"] = np.log1p(x["goods_value"])
     top_lanes = x["lane"].value_counts().index[:40]
     x["lane_g"] = np.where(x["lane"].isin(top_lanes), x["lane"], "other")
@@ -35,25 +48,39 @@ def prepare(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def by_bucket(x: pd.DataFrame) -> pd.DataFrame:
-    g = x.groupby("bucket", observed=True)
-    return pd.DataFrame({
-        "shipments": g.size(),
-        "avg_review": g["review_score"].mean(),
-        "one_star_rate": g["one_star"].mean(),
-    }).reset_index()
+    g = x.groupby(["bucket", "reviewed_after_delivery"], observed=True)
+    out = pd.DataFrame({"shipments": g.size(), "avg_review": g["review_score"].mean(),
+                        "one_star_rate": g["one_star"].mean()}).reset_index()
+    tot = x.groupby("bucket", observed=True).size()
+    out["share_of_bucket"] = out["shipments"] / out["bucket"].map(tot).astype(float)
+    return out
+
+
+def _within_seller_ols(x: pd.DataFrame, y: str):
+    f = (f"{y} ~ C(bucket, Treatment('{REF}')) + C(lane_g) + C(cat_g) + log_value + items + C(month)")
+    Y, X = dmatrices(f, x, return_type="dataframe")
+    X = X.drop(columns="Intercept")
+    seller = x.loc[Y.index, "seller_id"]
+    keep = seller.map(seller.value_counts()) > 1   # one-review sellers carry no within-seller info
+    Y, X, seller = Y[keep], X[keep], seller[keep]
+    Yd = Y - Y.groupby(seller.to_numpy()).transform("mean")
+    Xd = X - X.groupby(seller.to_numpy()).transform("mean")
+    Xd = Xd.loc[:, Xd.abs().sum() > 0]
+    return sm.OLS(Yd, Xd).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(seller)[0]}), int(keep.sum())
 
 
 def adjusted(x: pd.DataFrame) -> pd.DataFrame:
-    """Review-score gap of each bucket vs 'early 1-7 d', holding lane, category, value and month fixed."""
-    f = ("{y} ~ C(bucket, Treatment('early 1-7 d')) + C(lane_g) + C(cat_g) + log_value + C(month)"
-         " + items")
+    """Gap of each bucket vs 'early 1-7 d', within seller, for all reviews and after-delivery reviews."""
     rows = []
-    for y in ("review_score", "one_star"):
-        m = smf.ols(f.format(y=y), data=x).fit(cov_type="HC1")
-        for b in BUCKETS:
-            if b == "early 1-7 d":
-                continue
-            k = f"C(bucket, Treatment('early 1-7 d'))[T.{b}]"
-            lo, hi = m.conf_int().loc[k]
-            rows.append({"outcome": y, "bucket": b, "gap": m.params[k], "ci_low": lo, "ci_high": hi})
+    for sample, data in (("all reviews", x), ("written after delivery", x[x["reviewed_after_delivery"]])):
+        for y in ("review_score", "one_star"):
+            m, n = _within_seller_ols(data, y)
+            ci = m.conf_int()
+            for b in BUCKETS:
+                k = f"C(bucket, Treatment('{REF}'))[T.{b}]"
+                if b == REF or k not in m.params:
+                    continue
+                rows.append({"sample": sample, "outcome": y, "bucket": b, "gap": m.params[k],
+                             "ci_low": ci.loc[k, 0], "ci_high": ci.loc[k, 1],
+                             "n_in_bucket": int((data["bucket"] == b).sum()), "n_model": n})
     return pd.DataFrame(rows)

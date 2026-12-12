@@ -104,3 +104,8 @@ def test_quality_flag(con):
     assert s.loc["o5", "dq_issue"] == "handoff_before_purchase"
     clean = set(q(con, "SELECT order_id FROM clean_shipments")["order_id"])
     assert "o5" not in clean
+
+
+def test_review_timing_kept(con):
+    s = q(con, "SELECT order_id, review_created_ts FROM shipments WHERE order_id = 'o2'").iloc[0]
+    assert str(s["review_created_ts"]).startswith("2017-03-13")
