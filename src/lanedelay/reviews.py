@@ -1,11 +1,11 @@
 """What a late delivery costs in customer reviews.
 
-Olist emails its satisfaction survey around the promised date, not after
-delivery. So most reviews of late orders were written while the parcel was
-still missing: they measure "not received by the promise date", not "arrived
-late". The analysis keeps the two apart:
+Olist sends its satisfaction survey the day after delivery, or just after the
+promise date if the parcel has not come. So most reviews of late orders were
+answered while the parcel was still missing: they measure "not received by the
+promise date", not "arrived late". The analysis keeps the two apart:
 
-- `reviewed_after_delivery`: review created on or after the delivery date;
+- `reviewed_after_delivery`: review answered after the delivery timestamp;
   these customers had the parcel in hand when they scored it.
 - before-delivery reviews of late orders are the cost of a broken promise
   while the customer is still waiting.
@@ -33,11 +33,11 @@ def bucket(late_d: pd.Series) -> pd.Series:
 
 
 def prepare(df: pd.DataFrame) -> pd.DataFrame:
-    x = df[df["review_score"].notna() & df["review_created_ts"].notna()].copy()
+    x = df[df["review_score"].notna() & df["review_answered_ts"].notna()].copy()
     x["bucket"] = bucket(x["late_vs_promise_d"])
     x["one_star"] = (x["review_score"] == 1).astype(float)
-    x["reviewed_after_delivery"] = (pd.to_datetime(x["review_created_ts"]).dt.normalize()
-                                    >= pd.to_datetime(x["delivered_ts"]).dt.normalize())
+    x["reviewed_after_delivery"] = (pd.to_datetime(x["review_answered_ts"])
+                                    > pd.to_datetime(x["delivered_ts"]))
     x["log_value"] = np.log1p(x["goods_value"])
     top_lanes = x["lane"].value_counts().index[:40]
     x["lane_g"] = np.where(x["lane"].isin(top_lanes), x["lane"], "other")

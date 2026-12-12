@@ -107,5 +107,5 @@ def test_quality_flag(con):
 
 
 def test_review_timing_kept(con):
-    s = q(con, "SELECT order_id, review_created_ts FROM shipments WHERE order_id = 'o2'").iloc[0]
-    assert str(s["review_created_ts"]).startswith("2017-03-13")
+    s = q(con, "SELECT order_id, review_answered_ts FROM shipments WHERE order_id = 'o2'").iloc[0]
+    assert str(s["review_answered_ts"]).startswith("2017-03-13 10:00")
