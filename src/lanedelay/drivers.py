@@ -18,7 +18,7 @@ BLACK_FRIDAY = (pd.Timestamp("2017-11-24"), pd.Timestamp("2017-12-08"))
 SPLIT = pd.Timestamp("2018-01-01")
 
 FORMULA = ("log_transit ~ log_km + C(customer_region, Treatment('SE')) + customer_in_capital"
-           " + log_kg + handoff_late_week + C(handoff_dow_group) + surge + black_friday")
+           " + log_kg + handoff_late_week + surge + black_friday")
 # all data, with the strike and a dummy per handoff month: the month dummies give
 # a "mix-adjusted transit index" (how fast the network was that month for the
 # same distance, region, parcel size and weekday)
@@ -34,8 +34,7 @@ def features(df: pd.DataFrame) -> pd.DataFrame:
     x["log_kg"] = np.log1p(df["billable_kg"].fillna(df["billable_kg"].median()))
     handoff = pd.to_datetime(df["handoff_ts"])
     dow = handoff.dt.dayofweek
-    x["handoff_late_week"] = (dow >= 3).astype(int)  # Thu-Sun: the parcel sits over a weekend
-    x["handoff_dow_group"] = np.where(dow >= 5, "weekend", "weekday")
+    x["handoff_late_week"] = (dow >= 3).astype(int)  # Thu-Sun vs Mon-Wed: the parcel sits over a weekend
     # network volume this week relative to the previous 8 weeks
     week = handoff.dt.to_period("W").dt.start_time
     counts = week.value_counts().sort_index()
@@ -47,6 +46,7 @@ def features(df: pd.DataFrame) -> pd.DataFrame:
     x["strike"] = ((handoff < STRIKE[1]) & (expected_end >= STRIKE[0])).astype(int)
     x["black_friday"] = handoff.between(*BLACK_FRIDAY).astype(int)
     x["handoff_ts"] = handoff
+    x["handoff_day"] = handoff.dt.normalize()
     x["handoff_month"] = handoff.dt.strftime("%Y-%m")
     x["lane"] = df["lane"]
     x["median_transit_d"] = df["median_transit_d"]
@@ -54,11 +54,18 @@ def features(df: pd.DataFrame) -> pd.DataFrame:
     return x
 
 
+def _cluster_by_day(data: pd.DataFrame) -> dict:
+    """Parcels handed over on the same day share weather, strikes and hub backlogs,
+    so their errors are not independent: cluster standard errors by handoff day."""
+    return {"cov_type": "cluster", "cov_kwds": {"groups": pd.factorize(data["handoff_day"])[0]}}
+
+
 def fit(x: pd.DataFrame):
     train = x[x["handoff_ts"] < SPLIT]
     test = x[x["handoff_ts"] >= SPLIT]
-    model = smf.ols(FORMULA, data=train).fit(cov_type="HC1")
-    pred = np.exp(model.predict(test))
+    model = smf.ols(FORMULA, data=train).fit(**_cluster_by_day(train))
+    pred_median = np.exp(model.predict(test))       # exp of a log-scale mean = a median
+    pred = pred_median
     lane_med_train = train.groupby("lane")["transit_d"].median()
     naive = test["lane"].map(lane_med_train).fillna(train["transit_d"].median())
     smear = np.mean(np.exp(model.resid))  # Duan smearing for the log back-transform
@@ -67,7 +74,9 @@ def fit(x: pd.DataFrame):
         "train_r2_log": float(model.rsquared),
         "test_r2_log": float(1 - np.sum((test["log_transit"] - model.predict(test)) ** 2)
                              / np.sum((test["log_transit"] - test["log_transit"].mean()) ** 2)),
-        "test_mae_days_model": float(np.mean(np.abs(test["transit_d"] - pred * smear))),
+        # MAE is minimised by the median, so score the median forecast (no smearing)
+        "test_mae_days_model": float(np.mean(np.abs(test["transit_d"] - pred_median))),
+        "test_mae_days_model_mean_forecast": float(np.mean(np.abs(test["transit_d"] - pred * smear))),
         "test_mae_days_lane_median": float(np.mean(np.abs(test["transit_d"] - naive))),
     }
     base_log = np.log(naive.clip(lower=0.25))
@@ -75,7 +84,7 @@ def fit(x: pd.DataFrame):
         1 - np.sum((test["log_transit"] - base_log) ** 2)
         / np.sum((test["log_transit"] - test["log_transit"].mean()) ** 2))
     metrics["test_median_actual_d"] = float(test["transit_d"].median())
-    metrics["test_median_pred_d"] = float((pred * smear).median())
+    metrics["test_median_pred_d"] = float(pred_median.median())
     return model, metrics, test.assign(pred_d=pred * smear)
 
 
@@ -85,7 +94,7 @@ def transit_index(x: pd.DataFrame, min_shipments: int = 300):
     keep = x[x["handoff_month"].isin(counts[counts >= min_shipments].index)]
     ref = sorted(keep["handoff_month"].unique())[0]
     model = smf.ols(INDEX_FORMULA.replace("C(handoff_month)", f"C(handoff_month, Treatment('{ref}'))"),
-                    data=keep).fit(cov_type="HC1")
+                    data=keep).fit(**_cluster_by_day(keep))
     rows = [{"month": ref, "coef": 0.0}]
     for m in sorted(keep["handoff_month"].unique())[1:]:
         rows.append({"month": m, "coef": model.params[f"C(handoff_month, Treatment('{ref}'))[T.{m}]"]})
