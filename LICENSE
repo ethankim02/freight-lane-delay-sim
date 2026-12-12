@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----------------------------------------------------------------------------
-This licence covers the code in this repository. The data come from the Olist
-public dataset (https://github.com/olist/work-at-olist-data, MIT; also published
-on Kaggle under CC BY-NC-SA 4.0). The derived files in app/data/ and results/
-keep that attribution; see "The data, and why it is not US data" in README.md.
