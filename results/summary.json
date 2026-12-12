@@ -8,14 +8,14 @@
   "late_day_share": {
     "approval": 0.002830444153312833,
     "seller": 0.08981617838658641,
-    "carrier": 0.8982253468347337,
-    "promise": 0.009128030625367205
+    "carrier": 0.8982253468347335,
+    "promise": 0.009128030625367206
   },
   "late_day_share_p90_benchmark": {
-    "approval": 0.0032485178121103315,
-    "seller": 0.09753152813118315,
-    "carrier": 0.6564117179425016,
-    "promise": 0.24280823611420496
+    "approval": 0.0032485178121103306,
+    "seller": 0.09753152813118313,
+    "carrier": 0.6564117179425015,
+    "promise": 0.24280823611420493
   },
   "dominant_cause_share": {
     "carrier": 0.8654,
@@ -28,12 +28,34 @@
     "test_n": 52183,
     "train_r2_log": 0.41761730535975405,
     "test_r2_log": 0.45760963757583495,
-    "test_mae_days_model": 4.427037185562335,
+    "test_mae_days_model": 4.427037185562334,
     "test_mae_days_model_mean_forecast": 4.745233313737822,
     "test_mae_days_lane_median": 4.536335851825059,
-    "test_r2_log_lane_median": 0.3707609102420295,
+    "test_r2_log_lane_median": 0.3707609102420296,
     "test_median_actual_d": 6.892615740740741,
-    "test_median_pred_d": 7.030634988954492
+    "test_median_pred_d": 7.030634988954489
+  },
+  "transit_index": {
+    "2017-01": 0.99,
+    "2017-02": 0.963,
+    "2017-03": 1.016,
+    "2017-04": 1.215,
+    "2017-05": 0.932,
+    "2017-06": 1.011,
+    "2017-07": 0.934,
+    "2017-08": 0.868,
+    "2017-09": 0.935,
+    "2017-10": 0.924,
+    "2017-11": 1.046,
+    "2017-12": 1.23,
+    "2018-01": 1.111,
+    "2018-02": 1.323,
+    "2018-03": 1.365,
+    "2018-04": 0.952,
+    "2018-05": 0.831,
+    "2018-06": 0.814,
+    "2018-07": 0.724,
+    "2018-08": 0.711
   },
   "transit_effects_pct": {
     "strike": 37.6,
@@ -43,7 +65,7 @@
     "surge": 1.5,
     "log_kg": 3.3
   },
-  "distance_elasticity": 0.35859878336813256,
+  "distance_elasticity": 0.3585987833681329,
   "promise_on_test_frontier": {
     "static lane quantile": {
       "rule": "static lane quantile",
@@ -91,7 +113,7 @@
     "rolling": 0.917723476647077
   },
   "promise_test_undelivered_orders": {
-    "stuck_in_transit": 604,
+    "not_delivered": 604,
     "delivered": 40273
   },
   "reviews": {
@@ -168,23 +190,159 @@
     "cheapest_freight_also_cheapest_total": 0.8,
     "cycle_service_target": 0.95,
     "nearest_origin_always_cheapest": false,
-    "simulated_cycles_per_option": 629,
+    "simulated_cycles_per_option": 637,
     "normal": {
-      "pooled_cycle_service": 0.9409458670447911,
-      "options_below_93pct": 7,
+      "pooled_cycle_service": 0.9366290643662907,
+      "options_below_93pct": 8,
       "total_safety_stock_units": 950.73159371172
     },
     "empirical": {
-      "pooled_cycle_service": 0.9396113103678372,
-      "options_below_93pct": 7,
-      "total_safety_stock_units": 876.6943184921654
+      "pooled_cycle_service": 0.9338088918380889,
+      "options_below_93pct": 8,
+      "total_safety_stock_units": 866.6943184921654
     },
     "recent": {
-      "pooled_cycle_service": 0.9445324881141046,
-      "options_below_93pct": 7,
-      "total_safety_stock_units": 918.0830519354588
+      "pooled_cycle_service": 0.9416058394160584,
+      "options_below_93pct": 6,
+      "total_safety_stock_units": 918.0830519354587
     },
     "options": 19,
+    "normal_vs_empirical_total_ss": 1.0969629930951421,
+    "ss_units_by_option": {
+      "MG>MG": {
+        "normal": 50.55,
+        "empirical": 44.89,
+        "hindsight": 34.06,
+        "cycle_service_empirical": 0.9968,
+        "cycle_service_normal": 0.9986
+      },
+      "RJ>MG": {
+        "normal": 36.46,
+        "empirical": 39.49,
+        "hindsight": 53.78,
+        "cycle_service_empirical": 0.8537,
+        "cycle_service_normal": 0.8208
+      },
+      "SP>MG": {
+        "normal": 44.36,
+        "empirical": 42.01,
+        "hindsight": 39.55,
+        "cycle_service_empirical": 0.9323,
+        "cycle_service_normal": 0.9407
+      },
+      "SC>MG": {
+        "normal": 39.32,
+        "empirical": 34.38,
+        "hindsight": 44.68,
+        "cycle_service_empirical": 0.8574,
+        "cycle_service_normal": 0.8873
+      },
+      "PR>MG": {
+        "normal": 50.01,
+        "empirical": 42.22,
+        "hindsight": 46.41,
+        "cycle_service_empirical": 0.9275,
+        "cycle_service_normal": 0.9434
+      },
+      "PR>PR": {
+        "normal": 32.14,
+        "empirical": 28.35,
+        "hindsight": 37.3,
+        "cycle_service_empirical": 0.9373,
+        "cycle_service_normal": 0.9544
+      },
+      "SP>PR": {
+        "normal": 46.36,
+        "empirical": 49.55,
+        "hindsight": 40.88,
+        "cycle_service_empirical": 0.9751,
+        "cycle_service_normal": 0.9618
+      },
+      "RJ>RJ": {
+        "normal": 60.23,
+        "empirical": 33.77,
+        "hindsight": 27.23,
+        "cycle_service_empirical": 0.9785,
+        "cycle_service_normal": 1.0
+      },
+      "PR>RJ": {
+        "normal": 60.11,
+        "empirical": 68.21,
+        "hindsight": 45.88,
+        "cycle_service_empirical": 0.957,
+        "cycle_service_normal": 0.8959
+      },
+      "MG>RJ": {
+        "normal": 47.62,
+        "empirical": 52.5,
+        "hindsight": 50.23,
+        "cycle_service_empirical": 0.8921,
+        "cycle_service_normal": 0.8664
+      },
+      "SP>RJ": {
+        "normal": 65.76,
+        "empirical": 72.81,
+        "hindsight": 59.39,
+        "cycle_service_empirical": 0.9457,
+        "cycle_service_normal": 0.9262
+      },
+      "PR>RS": {
+        "normal": 40.19,
+        "empirical": 37.75,
+        "hindsight": 39.93,
+        "cycle_service_empirical": 0.8485,
+        "cycle_service_normal": 0.8663
+      },
+      "SP>RS": {
+        "normal": 67.95,
+        "empirical": 65.31,
+        "hindsight": 45.21,
+        "cycle_service_empirical": 0.983,
+        "cycle_service_normal": 0.9879
+      },
+      "SP>SP": {
+        "normal": 45.64,
+        "empirical": 40.77,
+        "hindsight": 30.0,
+        "cycle_service_empirical": 0.9938,
+        "cycle_service_normal": 0.9969
+      },
+      "SC>SP": {
+        "normal": 42.88,
+        "empirical": 42.5,
+        "hindsight": 45.73,
+        "cycle_service_empirical": 0.9093,
+        "cycle_service_normal": 0.9093
+      },
+      "RJ>SP": {
+        "normal": 42.48,
+        "empirical": 47.86,
+        "hindsight": 50.27,
+        "cycle_service_empirical": 0.917,
+        "cycle_service_normal": 0.891
+      },
+      "PR>SP": {
+        "normal": 48.73,
+        "empirical": 44.97,
+        "hindsight": 27.33,
+        "cycle_service_empirical": 0.9858,
+        "cycle_service_normal": 0.9889
+      },
+      "MG>SP": {
+        "normal": 50.92,
+        "empirical": 49.22,
+        "hindsight": 42.43,
+        "cycle_service_empirical": 0.9703,
+        "cycle_service_normal": 0.9734
+      },
+      "RS>SP": {
+        "normal": 79.0,
+        "empirical": 30.12,
+        "hindsight": 37.8,
+        "cycle_service_empirical": 0.8886,
+        "cycle_service_normal": 0.9984
+      }
+    },
     "hindsight_cheapest_same_as_planned": true
   }
 }
