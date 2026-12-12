@@ -129,3 +129,20 @@ def test_promise_recomputed(df):
     st = chosen.set_index("rule").loc["static lane quantile"]
     assert st["on_time"] == pytest.approx(
         S["promise_chosen_on_validation"]["static lane quantile"]["on_time"], abs=1e-9)
+
+
+def test_lane_and_review_rows_quoted_in_readme():
+    import pandas as pd
+    lanes = pd.read_csv(ROOT / "results" / "late_days_by_cause_lane.csv").set_index("lane")
+    assert lanes.loc["SP>RJ", "late_days_per_100"] == pytest.approx(188, abs=0.5)
+    assert lanes.loc["SP>RJ", "late_rate"] == pytest.approx(0.143, abs=5e-4)
+    assert lanes.loc["SP>PI", "late_days_per_100"] == pytest.approx(237, abs=0.5)
+    big = lanes[lanes["shipments"] >= 1000]
+    assert big["late_days_per_100"].idxmax() == "SP>RJ"
+    r = pd.read_csv(ROOT / "results" / "reviews_by_lateness.csv")
+    before_late = r[(~r["reviewed_after_delivery"]) & r["bucket"].str.startswith("late")]
+    assert before_late["avg_review"].between(1.6, 1.75).all()
+    sens = pd.read_csv(ROOT / "results" / "sourcing_sensitivity.csv")
+    rs = sens[sens["dest"] == "RS"].pivot(index="unit_value", columns="origin", values="cost_per_unit_hindsight")
+    assert 1 - rs.loc[150, "PR"] / rs.loc[150, "SP"] == pytest.approx(0.04, abs=0.005)
+    assert 0 < 1 - rs.loc[50, "PR"] / rs.loc[50, "SP"] < 0.01
