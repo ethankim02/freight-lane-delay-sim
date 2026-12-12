@@ -98,3 +98,7 @@ tests/
 ```
 
 Python · SQL · DuckDB · pandas · statsmodels · SciPy · Streamlit · Plotly · pytest
+
+## Licence and data credit
+
+Code: MIT ([LICENSE](LICENSE)). Data: the Olist Brazilian e-commerce public dataset by Olist, from [olist/work-at-olist-data](https://github.com/olist/work-at-olist-data) (MIT; the Kaggle copy is CC BY-NC-SA 4.0). The derived aggregates in `app/data/` and `results/` come from that data and keep this credit.
