@@ -6,15 +6,16 @@ times is the time version of a safety-stock rule: higher q = more buffer =
 fewer broken promises but a slower-looking offer.
 
 Two rules, scored against Olist's own promise:
-- static:  quantiles fit once on the period before the scoring period;
+- static:  quantiles fit once on purchases up to one month before the scoring
+           period starts (the gap keeps out orders still in transit then);
 - rolling: each month refits on purchases from the 6 months that ended one
            month earlier (so every order in the fit window has had time to arrive).
 
 The quantile q is chosen on a validation half-year and only then applied to
 the test half-year, so the test numbers are not tuned on the test data:
 
-    validation: fit Jan-Jun 2017 (static) -> score purchases Jul-Dec 2017
-    test:       fit Jan-Dec 2017 (static) -> score purchases Jan-Jun 2018
+    validation: fit Jan-May 2017 (static) -> score purchases Jul-Dec 2017
+    test:       fit Jan-Nov 2017 (static) -> score purchases Jan-Jun 2018
 
 Test purchases stop at June 2018: purchases thin out after August 2018 and the
 last delivery in the data is 2018-10-17, so later slow orders could be missing.
@@ -25,8 +26,8 @@ import numpy as np
 import pandas as pd
 
 P = pd.Timestamp
-VALID = {"fit": (P("2017-01-01"), P("2017-07-01")), "score": (P("2017-07-01"), P("2018-01-01"))}
-TEST = {"fit": (P("2017-01-01"), P("2018-01-01")), "score": (P("2018-01-01"), P("2018-07-01"))}
+VALID = {"fit": (P("2017-01-01"), P("2017-06-01")), "score": (P("2017-07-01"), P("2018-01-01"))}
+TEST = {"fit": (P("2017-01-01"), P("2017-12-01")), "score": (P("2018-01-01"), P("2018-07-01"))}
 MIN_OBS = 50
 QUANTILES = [0.80, 0.85, 0.90, 0.925, 0.95, 0.97, 0.98, 0.99]
 

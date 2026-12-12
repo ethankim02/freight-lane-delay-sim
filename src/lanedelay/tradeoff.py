@@ -9,11 +9,17 @@ cheapest-freight origin is not automatically the cheapest landed cost.
 Reorder points, all aimed at the same 95% cycle service, decided before
 looking at the 2018 replay:
 - empirical (primary, used for costs): simulated lead-time-demand quantile on
-  all 2017 lead times;
-- normal: the textbook formula on the same 2017 mean and variance;
-- recent: the empirical quantile on Jul-Dec 2017 only (a sensitivity check on
+  lead times of purchases from Jan to Nov 2017 (December is left out so that no
+  order is still in transit when the 2018 replay starts);
+- normal: the textbook formula on the same mean and variance;
+- recent: the empirical quantile on Jul-Nov 2017 only (a sensitivity check on
   the fit window; it includes the Black Friday peak).
 Each is replayed on real lead times from 2018-01-01 to 2018-06-30.
+
+A fourth number, `s_hindsight`, is the smallest reorder point that would have
+reached 95% in that same replay. It uses the test period, so it is never a
+policy: it only checks whether an option looks cheap because its 2017 reorder
+point turned out too small (`cost_per_unit_hindsight`).
 
 Freight is priced as parcels of up to 30 kg on Olist's consumer rates. A real
 replenishment order of 50+ kg would usually move as LTL on a weight-break
@@ -29,8 +35,8 @@ import pandas as pd
 
 from .inventory import LeadTimeReplay, reorder_point_empirical, simulate_sq, ss_normal
 
-FIT = (pd.Timestamp("2017-01-01"), pd.Timestamp("2018-01-01"))
-RECENT = (pd.Timestamp("2017-07-01"), pd.Timestamp("2018-01-01"))
+FIT = (pd.Timestamp("2017-01-01"), pd.Timestamp("2017-12-01"))
+RECENT = (pd.Timestamp("2017-07-01"), pd.Timestamp("2017-12-01"))
 REPLAY = (pd.Timestamp("2018-01-01"), pd.Timestamp("2018-07-01"))
 PARCEL_MAX_KG = 30.0
 
@@ -99,6 +105,24 @@ def evaluate(df: pd.DataFrame, origin: str, dest: str, item: Item = Item(),
             lt = LeadTimeReplay(rep["purchase_ts"], rep["order_to_delivery_d"], seed=r)
             res[name].append(simulate_sq(s, Q, demand, start_day, lt))
 
+    def replay_service(s_: float) -> float:
+        out = []
+        for r in range(reps):
+            demand = np.random.default_rng([seed, r]).poisson(d, days)
+            lt = LeadTimeReplay(rep["purchase_ts"], rep["order_to_delivery_d"], seed=r)
+            out.append(simulate_sq(s_, Q, demand, start_day, lt))
+        return sum(x.cycles - x.stockout_cycles for x in out) / max(sum(x.cycles for x in out), 1)
+
+    lo, hi = 0, int(np.ceil(max(policies.values()) * 2))
+    while lo < hi:                      # smallest integer s reaching the target (service rises with s)
+        mid = (lo + hi) // 2
+        if replay_service(mid) >= item.csl:
+            hi = mid
+        else:
+            lo = mid + 1
+    s_hind = float(lo)
+    rep_mean = float(rep["order_to_delivery_d"].mean())
+
     annual_units = 365 * d
     h = item.holding_rate * item.unit_value
 
@@ -113,6 +137,8 @@ def evaluate(df: pd.DataFrame, origin: str, dest: str, item: Item = Item(),
 
     c = cost("empirical")
     total = sum(c.values())
+    c_hind = {**c, "safety_stock": h * max(s_hind - d * rep_mean, 0.0), "in_transit": h * d * rep_mean}
+    total_hind = sum(c_hind.values())
     return {
         "origin": origin, "dest": dest, "fit_n": len(fit), "replay_n": len(rep),
         "lead_time_mean_d": l_mean, "lead_time_sd_d": float(np.sqrt(l_var)),
@@ -129,6 +155,8 @@ def evaluate(df: pd.DataFrame, origin: str, dest: str, item: Item = Item(),
         **{f"avg_on_hand_{k}": float(np.mean([x.avg_on_hand for x in v])) for k, v in res.items()},
         **{f"cost_{k}": v for k, v in c.items()},
         "cost_total": total, "cost_per_unit": total / annual_units,
+        "s_hindsight": s_hind, "ss_hindsight_units": s_hind - d * rep_mean,
+        "cost_per_unit_hindsight": total_hind / annual_units,
         "freight_per_unit": c["freight"] / annual_units,
         **{f"item_{k}": v for k, v in asdict(item).items()},
     }
